@@ -1,0 +1,14 @@
+{
+  "ok": false,
+  "stage": "clarification",
+  "message": "你说的“户均授信额度”是按去重用户计算，还是按授信申请记录计算？",
+  "intent": {
+    "metric_id": "avg_approved_amount",
+    "start": "2025-06-01",
+    "end": "2025-06-30",
+    "as_of": "2025-07-15",
+    "filters": [],
+    "needs_clarification": true,
+    "clarification_question": "你说的“户均授信额度”是按去重用户计算，还是按授信申请记录计算？"
+  }
+}

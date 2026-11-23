@@ -1,0 +1,44 @@
+{
+  "description": "AI 问数结构化意图协议",
+  "required": [
+    "metric_id",
+    "start",
+    "end",
+    "as_of",
+    "filters",
+    "needs_clarification",
+    "clarification_question"
+  ],
+  "metric_id_allowed": [
+    "credit_application_count",
+    "credit_approval_rate",
+    "avg_approved_amount",
+    "loan_application_count",
+    "loan_conversion_rate",
+    "disbursed_amount",
+    "repayment_completion_rate",
+    "overdue_rate",
+    "overdue_principal"
+  ],
+  "filters": {
+    "format": [
+      {
+        "field": "risk_grade",
+        "operator": "=",
+        "value": "A"
+      }
+    ],
+    "allowed_fields": [
+      "user_id",
+      "risk_grade",
+      "channel",
+      "city",
+      "credit_status",
+      "loan_status",
+      "term_months",
+      "installment_no"
+    ],
+    "allowed_operators": ["=", "in"]
+  },
+  "clarification_rule": "无法唯一确定指标、统计粒度或时间范围时，不要猜，needs_clarification 必须为 true。"
+}

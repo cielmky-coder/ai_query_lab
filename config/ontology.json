@@ -1,0 +1,90 @@
+{
+  "ontology_name": "lending_domain_ontology",
+  "version": "0.1",
+  "description": "借贷问数实验使用的最小业务本体：定义业务对象、状态、事件、关系和统计粒度。",
+  "concepts": [
+    {
+      "concept_id": "user",
+      "name": "用户",
+      "aliases": ["客户", "借款人", "用户数", "客户数"],
+      "kind": "entity",
+      "grain": "用户",
+      "table": "user",
+      "primary_key": "user_id",
+      "description": "借贷业务中的自然人或账户主体。",
+      "important_fields": ["user_id", "register_time", "channel", "risk_level", "city_level"],
+      "relations": [
+        {"type": "submits", "target": "credit_application"},
+        {"type": "submits", "target": "loan_application"}
+      ]
+    },
+    {
+      "concept_id": "credit_application",
+      "name": "授信申请",
+      "aliases": ["授信", "额度申请", "授信记录", "过件"],
+      "kind": "event_record",
+      "grain": "授信申请记录",
+      "table": "credit_application",
+      "primary_key": "credit_apply_id",
+      "description": "用户申请授信并经过审核的业务记录。",
+      "important_fields": ["credit_apply_id", "user_id", "apply_time", "decision_time", "credit_status", "approved_amount", "risk_grade", "channel"],
+      "status_values": ["pending", "approved", "rejected"],
+      "relations": [
+        {"type": "belongs_to", "target": "user"},
+        {"type": "enables", "target": "loan_application"}
+      ]
+    },
+    {
+      "concept_id": "loan_application",
+      "name": "借款申请",
+      "aliases": ["借款", "用信", "支用", "借款申请记录"],
+      "kind": "event_record",
+      "grain": "借款申请记录",
+      "table": "loan_application",
+      "primary_key": "loan_apply_id",
+      "description": "用户基于授信额度发起借款并可能完成放款的业务记录。",
+      "important_fields": ["loan_apply_id", "credit_apply_id", "user_id", "apply_time", "loan_status", "loan_amount", "disbursed_amount", "disbursement_time", "term_months"],
+      "status_values": ["approved", "rejected", "cancelled", "disbursed"],
+      "relations": [
+        {"type": "belongs_to", "target": "user"},
+        {"type": "uses", "target": "credit_application"},
+        {"type": "creates", "target": "repayment_plan"}
+      ]
+    },
+    {
+      "concept_id": "repayment_plan",
+      "name": "还款计划",
+      "aliases": ["账单", "还款期", "分期", "还款计划表"],
+      "kind": "schedule_record",
+      "grain": "还款计划期数",
+      "table": "repayment_plan",
+      "primary_key": "repayment_id",
+      "description": "借款放款后按期生成的应还本金、应还利息和还款状态记录。",
+      "important_fields": ["repayment_id", "loan_apply_id", "installment_no", "due_date", "principal_due", "interest_due", "repayment_status", "paid_date", "overdue_days"],
+      "status_values": ["paid", "unpaid", "overdue"],
+      "relations": [
+        {"type": "belongs_to", "target": "loan_application"}
+      ]
+    },
+    {
+      "concept_id": "metric",
+      "name": "指标",
+      "aliases": ["数据指标", "口径", "统计指标"],
+      "kind": "semantic_object",
+      "grain": "指标定义的统计粒度",
+      "description": "由名称、统计粒度、时间字段、公式和适用边界共同定义的可计算对象。",
+      "relations": [
+        {"type": "measures", "target": "user"},
+        {"type": "measures", "target": "credit_application"},
+        {"type": "measures", "target": "loan_application"},
+        {"type": "measures", "target": "repayment_plan"}
+      ]
+    }
+  ],
+  "relations": [
+    {"source": "user", "type": "submits", "target": "credit_application"},
+    {"source": "user", "type": "submits", "target": "loan_application"},
+    {"source": "credit_application", "type": "enables", "target": "loan_application"},
+    {"source": "loan_application", "type": "creates", "target": "repayment_plan"}
+  ]
+}

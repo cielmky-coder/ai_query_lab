@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>借贷 AI 问数实验台</title>
+  <style>
+    :root { color-scheme: light; --bg:#f5f7fb; --card:#fff; --ink:#172033; --muted:#667085; --line:#e4e7ec; --blue:#2457d6; --blue-soft:#edf2ff; --warn:#9a6700; --warn-bg:#fff7db; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif; }
+    .shell { max-width:1100px; margin:0 auto; padding:28px 20px 48px; }
+    header { margin-bottom:22px; }
+    h1 { margin:0 0 4px; font-size:26px; }
+    .subtitle { color:var(--muted); }
+    nav { display:flex; gap:8px; margin:20px 0; }
+    nav button { border:1px solid var(--line); background:var(--card); color:var(--muted); padding:9px 15px; border-radius:9px; cursor:pointer; }
+    nav button.active { background:var(--blue); border-color:var(--blue); color:#fff; }
+    .panel { display:none; }
+    .panel.active { display:block; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
+    .query-row { display:flex; gap:10px; }
+    input { flex:1; min-width:0; border:1px solid #cfd5df; border-radius:9px; padding:11px 12px; font-size:15px; }
+    textarea { width:100%; min-height:150px; border:1px solid #cfd5df; border-radius:9px; padding:10px; font:13px/1.5 Consolas,monospace; }
+    button.primary { border:0; border-radius:9px; padding:10px 18px; background:var(--blue); color:#fff; cursor:pointer; }
+    .examples { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .example { border:1px solid #d8def0; background:var(--blue-soft); color:#294aa5; border-radius:999px; padding:5px 10px; cursor:pointer; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    .result-value { font-size:30px; font-weight:600; margin:8px 0; }
+    .muted { color:var(--muted); }
+    .trace { list-style:none; margin:0; padding:0; }
+    .trace li { padding:8px 0; border-bottom:1px solid var(--line); }
+    .trace li:last-child { border-bottom:0; }
+    .warning { color:var(--warn); background:var(--warn-bg); border-radius:8px; padding:10px 12px; margin-top:10px; }
+    table { width:100%; border-collapse:collapse; background:var(--card); }
+    th,td { text-align:left; border-bottom:1px solid var(--line); padding:10px 8px; vertical-align:top; }
+    th { color:var(--muted); font-weight:500; }
+    .stat-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+    .stat { background:var(--blue-soft); border-radius:10px; padding:14px; }
+    .stat b { display:block; font-size:24px; }
+    .empty { color:var(--muted); padding:16px 0; }
+    @media (max-width:720px) { .grid,.stat-grid { grid-template-columns:1fr; } .query-row { flex-direction:column; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <h1>借贷 AI 问数实验台</h1>
+      <div class="subtitle">先用固定口径跑通，再观察模型应该负责什么。</div>
+    </header>
+    <nav aria-label="实验模块">
+      <button class="active" data-tab="ask">自然语言问数</button>
+      <button data-tab="catalog">指标目录</button>
+      <button data-tab="evaluation">评测报告</button>
+      <button data-tab="modelEvaluation">模型评测</button>
+      <button data-tab="semantic">语义层</button>
+      <button data-tab="rag">RAG 检索</button>
+      <button data-tab="workflow">工具调用</button>
+    </nav>
+
+    <section id="ask" class="panel active">
+      <div class="card">
+        <div class="query-row">
+          <input id="question" value="2025年上半年授信通过率是多少" aria-label="自然语言问题">
+          <button class="primary" id="askBtn">开始查询</button>
+        </div>
+        <div class="examples">
+          <button class="example">2025年1月平均获批额度是多少</button>
+          <button class="example">2025年上半年放款总金额是多少</button>
+          <button class="example">2025年3月的逾期客户占比是多少</button>
+        </div>
+      </div>
+      <div id="askResult" class="empty">输入问题后，这里会显示识别过程和查询结果。</div>
+    </section>
+
+    <section id="catalog" class="panel">
+      <div class="card">
+        <h2>指标目录</h2>
+        <div class="muted">每个指标先明确口径、粒度和时间字段，再允许模型调用。</div>
+        <div id="catalogTable" style="margin-top:12px"></div>
+      </div>
+    </section>
+
+    <section id="evaluation" class="panel">
+      <div class="card">
+        <h2>规则匹配基线</h2>
+        <div id="evaluationSummary" class="empty">正在读取评测报告。</div>
+        <div id="evaluationIssues"></div>
+      </div>
+    </section>
+
+    <section id="modelEvaluation" class="panel">
+      <div class="card">
+        <h2>便宜模型评测</h2>
+        <div id="modelEvaluationSummary" class="empty">正在读取模型评测报告。</div>
+        <div id="modelEvaluationRows"></div>
+      </div>
+    </section>
+
+    <section id="semantic" class="panel">
+      <div class="card">
+        <h2>语义层与元数据图</h2>
+        <div class="muted">输入业务词，查看它命中了哪个业务概念、指标、数据表和字段。</div>
+        <div class="query-row" style="margin-top:12px"><input id="semanticQuery" value="授信" aria-label="语义层搜索词"><button class="primary" id="semanticBtn">检索语义层</button></div>
+      </div>
+      <div id="semanticResult" class="empty">输入业务词后，这里会显示检索结果和关联关系。</div>
+    </section>
+
+    <section id="rag" class="panel">
+      <div class="card">
+        <h2>RAG 检索</h2>
+        <div class="muted">先从本地知识片段召回候选，再把候选交给后续模型或问数流程。</div>
+        <div class="query-row" style="margin-top:12px"><input id="ragQuery" value="户均授信额度" aria-label="RAG检索词"><button class="primary" id="ragBtn">开始召回</button></div>
+      </div>
+      <div id="ragResult" class="empty">输入问题后，这里会显示候选知识片段和相似度。</div>
+    </section>
+    <section id="workflow" class="panel">
+      <div class="card">
+        <h2>工具调用流程</h2>
+        <p class="muted">输入问题直接运行本地规则；也可以粘贴别的模型返回的结构化意图 JSON，观察本地工具如何校验、澄清和查询。当前没有接入在线模型 API。</p>
+        <div class="query-row"><input id="workflowQuestion" value="2025年上半年app渠道授信申请量是多少" aria-label="工具流程问题"><button class="primary" id="workflowBtn">运行本地流程</button><button id="modelWorkflowBtn">调用已配置模型</button></div>
+        <div id="modelStatus" class="muted" style="margin-top:10px">正在读取模型配置状态...</div>
+        <details style="margin-top:12px"><summary>粘贴外部模型意图（可选）</summary><textarea id="workflowIntent" placeholder='{"metric_id":"credit_application_count","start":"2025-01-01","end":"2025-06-30","as_of":"2025-07-15","filters":[],"needs_clarification":false,"clarification_question":""}'></textarea></details>
+      </div>
+      <div id="workflowResult" class="empty">点击运行后，这里会显示每次真实工具调用的输出。</div>
+    </section>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const tabs = document.querySelectorAll('nav button');
+    tabs.forEach(btn => btn.addEventListener('click', () => {
+      tabs.forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(x => x.classList.remove('active'));
+      btn.classList.add('active');
+      $(btn.dataset.tab).classList.add('active');
+      if (btn.dataset.tab === 'catalog') loadCatalog();
+      if (btn.dataset.tab === 'evaluation') loadEvaluation();
+      if (btn.dataset.tab === 'modelEvaluation') loadModelEvaluation();
+      if (btn.dataset.tab === 'semantic') loadSemantic();
+      if (btn.dataset.tab === 'rag') loadRag();
+    }));
+    document.querySelectorAll('.example').forEach(btn => btn.addEventListener('click', () => { $('question').value = btn.textContent; ask(); }));
+    $('askBtn').addEventListener('click', ask);
+    $('question').addEventListener('keydown', (e) => { if (e.key === 'Enter') ask(); });
+    $('semanticBtn').addEventListener('click', loadSemantic);
+    $('semanticQuery').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadSemantic(); });
+    $('ragBtn').addEventListener('click', loadRag);
+    $('ragQuery').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadRag(); });
+    $('workflowBtn').addEventListener('click', loadWorkflow);
+    $('modelWorkflowBtn').addEventListener('click', loadConfiguredModel);
+
+    function formatValue(value, unit) {
+      if (unit === '%') return `${(value * 100).toFixed(2)}%`;
+      if (unit === '元') return `${Number(value).toLocaleString('zh-CN', {minimumFractionDigits:2, maximumFractionDigits:2})} 元`;
+      return `${Number(value).toLocaleString('zh-CN')} ${unit}`;
+    }
+    async function ask() {
+      const question = $('question').value.trim();
+      if (!question) return;
+      const result = await fetch(`/api/ask?question=${encodeURIComponent(question)}`).then(r => r.json());
+      if (!result.ok) {
+        const label = result.stage === 'clarification' ? '需要先澄清口径' : '无法执行';
+        $('askResult').innerHTML = `<div class="card"><div class="muted">${label}</div><div class="result-value" style="font-size:22px">${result.error}</div><div class="muted">系统暂不猜测，确认粒度后才会继续查询。</div></div>`;
+        return;
+      }
+      const warnings = result.warnings.length ? result.warnings.map(x => `<div class="warning">${x}</div>`).join('') : '<div class="muted">当前问题没有发现额外口径风险。</div>';
+      const filters = result.filters.length ? result.filters.map(x => `${x.field} ${x.operator} ${x.value}`).join('；') : '无';
+      $('askResult').innerHTML = `<div class="grid">
+        <div class="card"><div class="muted">查询结果</div><div class="result-value">${formatValue(result.value, result.unit)}</div><div>${result.metric_name} · ${result.start} 至 ${result.end}</div><p><b>筛选条件：</b>${filters}</p>${warnings}</div>
+        <div class="card"><div class="muted">系统实际经过的步骤</div><ol class="trace">${result.trace.map(x => `<li>${x}</li>`).join('')}</ol></div>
+      </div>
+      <div class="card"><div class="muted">指标口径</div><p><b>用途：</b>${result.definition.purpose}</p><p><b>统计粒度：</b>${result.definition.grain}</p><p><b>公式：</b>${result.definition.formula}</p><p><b>时间字段：</b>${result.definition.time_field}</p><p><b>来源表：</b>${result.definition.source_tables.join('、')}</p><p><b>容易误解：</b>${result.definition.not_applicable.join('；')}</p></div>`;
+    }
+    async function loadCatalog() {
+      const rows = await fetch('/api/catalog').then(r => r.json());
+      $('catalogTable').innerHTML = `<table><thead><tr><th>指标</th><th>用途</th><th>粒度</th><th>公式与边界</th></tr></thead><tbody>${rows.map(x => `<tr><td><b>${x.name}</b><br><span class="muted">${x.metric_id}</span></td><td>${x.purpose}</td><td>${x.grain}</td><td>${x.formula}<br><span class="muted">${x.not_applicable.join('；')}</span></td></tr>`).join('')}</tbody></table>`;
+    }
+    async function loadEvaluation() {
+      const report = await fetch('/api/evaluation').then(r => r.json());
+      $('evaluationSummary').innerHTML = `<div class="stat-grid"><div class="stat"><span>题目数</span><b>${report.question_count}</b></div><div class="stat"><span>指标匹配</span><b>${report.metric_match_count}/${report.question_count}</b></div><div class="stat"><span>时间匹配</span><b>${report.period_match_count}/${report.question_count}</b></div></div>`;
+      const issues = report.results.filter(x => x.warnings.length);
+      $('evaluationIssues').innerHTML = `<h3>待澄清项 ${issues.length} 条</h3><table><thead><tr><th>问题</th><th>提示</th></tr></thead><tbody>${issues.map(x => `<tr><td>${x.question}</td><td>${x.warnings.join('<br>')}</td></tr>`).join('')}</tbody></table>`;
+    }
+    async function loadModelEvaluation() {
+      const report = await fetch('/api/model-evaluation').then(r => r.json());
+      $('modelEvaluationSummary').innerHTML = `<div class="stat-grid"><div class="stat"><span>结构合法</span><b>${report.schema_valid_count}/${report.expected_case_count}</b></div><div class="stat"><span>指标识别</span><b>${report.metric_match_count}/${report.expected_case_count}</b></div><div class="stat"><span>澄清行为</span><b>${report.clarification_match_count}/${report.expected_case_count}</b></div></div><p class="muted">本地执行：${report.execution_ok_count} 道可直接执行，另外 ${report.expected_case_count - report.execution_ok_count} 道按设计先澄清。</p>`;
+      $('modelEvaluationRows').innerHTML = `<table><thead><tr><th>题目</th><th>模型意图</th><th>结果</th></tr></thead><tbody>${report.rows.map(x => `<tr><td>${x.question || x.case_id}</td><td>${x.model_intent.metric_id || '-'}<br>${x.model_intent.start} 至 ${x.model_intent.end}<br>${x.model_intent.needs_clarification ? '需要澄清' : '直接执行'}</td><td>${x.execution_ok ? x.execution.display_value : (x.model_intent.clarification_question || '未执行')}</td></tr>`).join('')}</tbody></table>`;
+    }
+    async function loadSemantic() {
+      const query = $('semanticQuery').value.trim();
+      const report = await fetch(`/api/semantic?query=${encodeURIComponent(query)}`).then(r => r.json());
+      if (!query) { $('semanticResult').innerHTML = '<div class="card">请输入业务词。</div>'; return; }
+      const cards = report.matches.map(x => {
+        const n = x.node;
+        const relations = x.relations.map(e => `${e.source} —${e.type}→ ${e.target}`).join('<br>') || '暂无关联关系';
+        return `<div class="card"><div><b>${n.name}</b> <span class="muted">${n.type} · ${n.id}</span></div><p>${n.description || ''}</p><p><b>统计粒度：</b>${n.grain || '—'}</p><p><b>关联关系：</b><br><span class="muted">${relations}</span></p></div>`;
+      }).join('');
+      $('semanticResult').innerHTML = `<div class="muted">元数据图：${report.node_count} 个节点，${report.edge_count} 条关系；命中 ${report.matches.length} 项。</div>${cards || '<div class="card">没有命中。可以换成“授信”“借款”“账单”“逾期”等词。</div>'}`;
+    }
+    async function loadRag() {
+      const query = $('ragQuery').value.trim();
+      const report = await fetch(`/api/rag?query=${encodeURIComponent(query)}`).then(r => r.json());
+      const cards = report.matches.map(x => `<div class="card"><div><b>${x.document.title}</b> <span class="muted">${x.document.type} · 相似度 ${x.score}</span></div><p>${x.document.text}</p><div class="muted">来源：${x.document.source}</div></div>`).join('');
+      $('ragResult').innerHTML = cards || '<div class="card">没有召回结果。可以换成“授信通过率”“逾期本金”“还款计划”等问题。</div>';
+    }
+    function safe(value) {
+      return String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+    }
+    async function loadWorkflow() {
+      const question = $('workflowQuestion').value.trim();
+      const raw = $('workflowIntent').value.trim();
+      let intent;
+      try { if (raw) intent = JSON.parse(raw); }
+      catch (e) { $('workflowResult').innerHTML = '<div class="card warning">外部意图不是合法 JSON，请检查后重试。</div>'; return; }
+      const response = await fetch('/api/workflow', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question, intent})});
+      const result = await response.json();
+      const steps = (result.steps || []).map((step,i) => `<div class="card"><b>${i+1}. ${safe(step.tool)}</b> <span class="muted">${safe(step.status)}${step.source ? ' · '+safe(step.source):''}</span><pre style="white-space:pre-wrap;word-break:break-word">${safe(JSON.stringify(step.output,null,2))}</pre></div>`).join('');
+      $('workflowResult').innerHTML = `<div class="card"><b>${result.ok ? '查询完成' : '流程暂停：'+safe(result.stage)}</b><p>${safe(result.answer || result.message || '')}</p><div class="muted">检索结果目前用于展示上下文，不决定指标选择；指标由规则或粘贴的模型意图提出。</div></div>${steps}`;
+    }
+    async function loadConfiguredModel() {
+      const question = $('workflowQuestion').value.trim();
+      const response = await fetch('/api/model-intent', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question})});
+      const result = await response.json();
+      const p = result.proposal || {};
+      const execution = result.execution || {};
+      const intentText = p.intent ? JSON.stringify(p.intent, null, 2) : (result.message || '');
+      $('workflowResult').innerHTML = `<div class="card"><b>${result.ok ? '模型意图已通过并执行' : '模型链路暂停：'+safe(result.stage)}</b><p>${safe(execution.display_value || result.message || '')}</p><p class="muted">供应商：${safe((result.config||{}).provider || '—')} · 模型：${safe((result.config||{}).model || '—')}</p><pre style="white-space:pre-wrap;word-break:break-word">${safe(intentText)}</pre></div>`;
+      if (p.raw_text) $('workflowResult').innerHTML += `<div class="card"><b>模型原始输出</b><pre style="white-space:pre-wrap;word-break:break-word">${safe(p.raw_text)}</pre></div>`;
+    }
+    async function loadModelStatus() {
+      const status = await fetch('/api/model-status').then(r => r.json());
+      $('modelStatus').textContent = status.is_mock ? `当前为本地模拟模型（${status.model}），可先验证链路；配置真实模型后再调用 API。` : `当前模型：${status.model}；API Key：${status.api_key_ready ? '已找到' : '未找到'}`;
+    }
+    loadModelStatus();
+    ask();
+  </script>
+</body>
+</html>

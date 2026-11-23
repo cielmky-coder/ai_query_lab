@@ -1,0 +1,102 @@
+[
+  {
+    "case_id": "case_01",
+    "metric_id": "credit_approval_rate",
+    "start": "2025-01-01",
+    "end": "2025-06-30",
+    "as_of": "2025-07-15",
+    "filters": [],
+    "needs_clarification": false,
+    "clarification_question": ""
+  },
+  {
+    "case_id": "case_02",
+    "metric_id": "credit_application_count",
+    "start": "2025-03-01",
+    "end": "2025-03-31",
+    "as_of": "2025-04-10",
+    "filters": [],
+    "needs_clarification": false,
+    "clarification_question": ""
+  },
+  {
+    "case_id": "case_03",
+    "metric_id": "avg_approved_amount",
+    "start": "2025-01-01",
+    "end": "2025-01-31",
+    "as_of": "2025-02-10",
+    "filters": [],
+    "needs_clarification": false,
+    "clarification_question": ""
+  },
+  {
+    "case_id": "case_04",
+    "metric_id": "loan_conversion_rate",
+    "start": "2025-01-01",
+    "end": "2025-06-30",
+    "as_of": "2025-07-15",
+    "filters": [],
+    "needs_clarification": false,
+    "clarification_question": ""
+  },
+  {
+    "case_id": "case_05",
+    "metric_id": "disbursed_amount",
+    "start": "2025-05-01",
+    "end": "2025-05-31",
+    "as_of": "2025-06-10",
+    "filters": [],
+    "needs_clarification": false,
+    "clarification_question": ""
+  },
+  {
+    "case_id": "case_06",
+    "metric_id": "overdue_rate",
+    "start": "2025-01-01",
+    "end": "2025-06-30",
+    "as_of": "2025-07-15",
+    "filters": [],
+    "needs_clarification": false,
+    "clarification_question": ""
+  },
+  {
+    "case_id": "case_07",
+    "metric_id": "avg_approved_amount",
+    "start": "2025-06-01",
+    "end": "2025-06-30",
+    "as_of": "2025-07-15",
+    "filters": [],
+    "needs_clarification": true,
+    "clarification_question": "您问的「户均授信额度」是希望按去重用户计算平均授信额度，还是按通过的授信申请计算平均获批额度？"
+  },
+  {
+    "case_id": "case_08",
+    "metric_id": "overdue_rate",
+    "start": "2025-03-01",
+    "end": "2025-03-31",
+    "as_of": "2025-04-30",
+    "filters": [],
+    "needs_clarification": true,
+    "clarification_question": "「逾期客户占比」是按去重用户粒度统计发生逾期的客户占比吗？系统默认的逾期率是按还款计划期数计算的，需要为您改为用户粒度吗？"
+  },
+  {
+    "case_id": "case_09",
+    "metric_id": "repayment_completion_rate",
+    "start": "2025-02-01",
+    "end": "2025-02-28",
+    "as_of": "2025-03-31",
+    "filters": [],
+    "needs_clarification": true,
+    "clarification_question": "您问的「按时结清率」与系统默认的「还款完成率」口径不同（还款完成率不等于按时结清率），请确认您需要的统计口径是哪一种？"
+  },
+  {
+    "case_id": "case_10",
+    "metric_id": "credit_approval_rate",
+    "start": "2025-10-01",
+    "end": "2025-10-31",
+    "as_of": "2025-11-10",
+    "filters": [],
+    "needs_clarification": false,
+    "clarification_question": ""
+  }
+]

@@ -1,0 +1,1063 @@
+{
+  "graph_name": "lending_metadata_graph",
+  "version": "0.1",
+  "description": "由本体和指标卡生成的轻量元数据图。用于候选检索、解释指标来源和检查统计边界。",
+  "nodes": [
+    {
+      "id": "concept:user",
+      "type": "concept",
+      "name": "用户",
+      "aliases": [
+        "客户",
+        "借款人",
+        "用户数",
+        "客户数"
+      ],
+      "description": "借贷业务中的自然人或账户主体。",
+      "grain": "用户"
+    },
+    {
+      "id": "table:user",
+      "type": "table",
+      "name": "user",
+      "description": "借贷业务中的自然人或账户主体。",
+      "grain": "用户"
+    },
+    {
+      "id": "field:user.user_id",
+      "type": "field",
+      "name": "user_id",
+      "table": "user"
+    },
+    {
+      "id": "field:user.register_time",
+      "type": "field",
+      "name": "register_time",
+      "table": "user"
+    },
+    {
+      "id": "field:user.channel",
+      "type": "field",
+      "name": "channel",
+      "table": "user"
+    },
+    {
+      "id": "field:user.risk_grade",
+      "type": "field",
+      "name": "risk_grade",
+      "table": "user"
+    },
+    {
+      "id": "field:user.city",
+      "type": "field",
+      "name": "city",
+      "table": "user"
+    },
+    {
+      "id": "concept:credit_application",
+      "type": "concept",
+      "name": "授信申请",
+      "aliases": [
+        "授信",
+        "额度申请",
+        "授信记录",
+        "过件"
+      ],
+      "description": "用户申请授信并经过审核的业务记录。",
+      "grain": "授信申请记录"
+    },
+    {
+      "id": "table:credit_application",
+      "type": "table",
+      "name": "credit_application",
+      "description": "用户申请授信并经过审核的业务记录。",
+      "grain": "授信申请记录"
+    },
+    {
+      "id": "field:credit_application.credit_apply_id",
+      "type": "field",
+      "name": "credit_apply_id",
+      "table": "credit_application"
+    },
+    {
+      "id": "field:credit_application.user_id",
+      "type": "field",
+      "name": "user_id",
+      "table": "credit_application"
+    },
+    {
+      "id": "field:credit_application.apply_time",
+      "type": "field",
+      "name": "apply_time",
+      "table": "credit_application"
+    },
+    {
+      "id": "field:credit_application.decision_time",
+      "type": "field",
+      "name": "decision_time",
+      "table": "credit_application"
+    },
+    {
+      "id": "field:credit_application.credit_status",
+      "type": "field",
+      "name": "credit_status",
+      "table": "credit_application"
+    },
+    {
+      "id": "field:credit_application.approved_amount",
+      "type": "field",
+      "name": "approved_amount",
+      "table": "credit_application"
+    },
+    {
+      "id": "field:credit_application.risk_grade",
+      "type": "field",
+      "name": "risk_grade",
+      "table": "credit_application"
+    },
+    {
+      "id": "field:credit_application.channel",
+      "type": "field",
+      "name": "channel",
+      "table": "credit_application"
+    },
+    {
+      "id": "concept:loan_application",
+      "type": "concept",
+      "name": "借款申请",
+      "aliases": [
+        "借款",
+        "用信",
+        "支用",
+        "借款申请记录"
+      ],
+      "description": "用户基于授信额度发起借款并可能完成放款的业务记录。",
+      "grain": "借款申请记录"
+    },
+    {
+      "id": "table:loan_application",
+      "type": "table",
+      "name": "loan_application",
+      "description": "用户基于授信额度发起借款并可能完成放款的业务记录。",
+      "grain": "借款申请记录"
+    },
+    {
+      "id": "field:loan_application.loan_apply_id",
+      "type": "field",
+      "name": "loan_apply_id",
+      "table": "loan_application"
+    },
+    {
+      "id": "field:loan_application.credit_apply_id",
+      "type": "field",
+      "name": "credit_apply_id",
+      "table": "loan_application"
+    },
+    {
+      "id": "field:loan_application.user_id",
+      "type": "field",
+      "name": "user_id",
+      "table": "loan_application"
+    },
+    {
+      "id": "field:loan_application.apply_time",
+      "type": "field",
+      "name": "apply_time",
+      "table": "loan_application"
+    },
+    {
+      "id": "field:loan_application.loan_status",
+      "type": "field",
+      "name": "loan_status",
+      "table": "loan_application"
+    },
+    {
+      "id": "field:loan_application.loan_amount",
+      "type": "field",
+      "name": "loan_amount",
+      "table": "loan_application"
+    },
+    {
+      "id": "field:loan_application.disbursed_amount",
+      "type": "field",
+      "name": "disbursed_amount",
+      "table": "loan_application"
+    },
+    {
+      "id": "field:loan_application.disbursement_time",
+      "type": "field",
+      "name": "disbursement_time",
+      "table": "loan_application"
+    },
+    {
+      "id": "field:loan_application.term_months",
+      "type": "field",
+      "name": "term_months",
+      "table": "loan_application"
+    },
+    {
+      "id": "concept:repayment_plan",
+      "type": "concept",
+      "name": "还款计划",
+      "aliases": [
+        "账单",
+        "还款期",
+        "分期",
+        "还款计划表"
+      ],
+      "description": "借款放款后按期生成的应还本金、应还利息和还款状态记录。",
+      "grain": "还款计划期数"
+    },
+    {
+      "id": "table:repayment_plan",
+      "type": "table",
+      "name": "repayment_plan",
+      "description": "借款放款后按期生成的应还本金、应还利息和还款状态记录。",
+      "grain": "还款计划期数"
+    },
+    {
+      "id": "field:repayment_plan.repayment_id",
+      "type": "field",
+      "name": "repayment_id",
+      "table": "repayment_plan"
+    },
+    {
+      "id": "field:repayment_plan.loan_apply_id",
+      "type": "field",
+      "name": "loan_apply_id",
+      "table": "repayment_plan"
+    },
+    {
+      "id": "field:repayment_plan.user_id",
+      "type": "field",
+      "name": "user_id",
+      "table": "repayment_plan"
+    },
+    {
+      "id": "field:repayment_plan.installment_no",
+      "type": "field",
+      "name": "installment_no",
+      "table": "repayment_plan"
+    },
+    {
+      "id": "field:repayment_plan.due_date",
+      "type": "field",
+      "name": "due_date",
+      "table": "repayment_plan"
+    },
+    {
+      "id": "field:repayment_plan.principal_due",
+      "type": "field",
+      "name": "principal_due",
+      "table": "repayment_plan"
+    },
+    {
+      "id": "field:repayment_plan.interest_due",
+      "type": "field",
+      "name": "interest_due",
+      "table": "repayment_plan"
+    },
+    {
+      "id": "field:repayment_plan.repayment_status",
+      "type": "field",
+      "name": "repayment_status",
+      "table": "repayment_plan"
+    },
+    {
+      "id": "field:repayment_plan.paid_time",
+      "type": "field",
+      "name": "paid_time",
+      "table": "repayment_plan"
+    },
+    {
+      "id": "concept:metric",
+      "type": "concept",
+      "name": "指标",
+      "aliases": [
+        "数据指标",
+        "口径",
+        "统计指标"
+      ],
+      "description": "由名称、统计粒度、时间字段、公式和适用边界共同定义的可计算对象。",
+      "grain": "指标定义的统计粒度"
+    },
+    {
+      "id": "metric:credit_application_count",
+      "type": "metric",
+      "name": "授信申请数",
+      "aliases": [
+        "授信申请量",
+        "授信申请笔数",
+        "授信次数",
+        "额度申请量",
+        "2025年上半年授信申请总次数是多少",
+        "2025年3月用户提交的授信申请量有多少"
+      ],
+      "description": "观察统计期间进入授信流程的申请规模",
+      "grain": "授信申请记录",
+      "formula": "统计期间内 credit_application 记录数",
+      "subject_concept": "credit_application",
+      "aggregation": "count",
+      "unit": "笔"
+    },
+    {
+      "id": "dimension:channel",
+      "type": "dimension",
+      "name": "渠道",
+      "aliases": [
+        "来源渠道",
+        "获客渠道"
+      ],
+      "field": "user.channel / credit_application.channel",
+      "value_type": "category"
+    },
+    {
+      "id": "dimension:risk_grade",
+      "type": "dimension",
+      "name": "风险等级",
+      "aliases": [
+        "风险分层",
+        "客户风险等级"
+      ],
+      "field": "user.risk_grade / credit_application.risk_grade",
+      "value_type": "category"
+    },
+    {
+      "id": "dimension:city",
+      "type": "dimension",
+      "name": "城市",
+      "aliases": [
+        "地区",
+        "地域",
+        "城市分布"
+      ],
+      "field": "user.city",
+      "value_type": "category"
+    },
+    {
+      "id": "dimension:credit_status",
+      "type": "dimension",
+      "name": "授信状态",
+      "aliases": [
+        "授信结果",
+        "审核状态"
+      ],
+      "field": "credit_application.credit_status",
+      "value_type": "category"
+    },
+    {
+      "id": "metric:credit_approval_rate",
+      "type": "metric",
+      "name": "授信通过率",
+      "aliases": [
+        "授信过件率",
+        "授信核准率",
+        "授信审批通过率",
+        "过件率",
+        "2025年上半年授信通过率是多少",
+        "2025年3月授信的过件率是多少"
+      ],
+      "description": "观察完成审核的授信申请中有多少通过",
+      "grain": "授信申请记录",
+      "formula": "approved 授信申请数 / (approved + rejected) 授信申请数",
+      "subject_concept": "credit_application",
+      "aggregation": "ratio",
+      "unit": "%"
+    },
+    {
+      "id": "metric:avg_approved_amount",
+      "type": "metric",
+      "name": "平均授信额度",
+      "aliases": [
+        "平均获批额度",
+        "平均审批通过额度",
+        "平均授信金额",
+        "平均审批额度",
+        "2025年1月获批授信的平均额度是多少",
+        "2025年4月平均审批通过额度达到多少"
+      ],
+      "description": "观察通过授信申请获得的平均额度",
+      "grain": "通过的授信申请",
+      "formula": "approved 授信申请的 approved_amount 平均值",
+      "subject_concept": "credit_application",
+      "aggregation": "average",
+      "unit": "元"
+    },
+    {
+      "id": "metric:loan_application_count",
+      "type": "metric",
+      "name": "借款申请数",
+      "aliases": [
+        "借款申请量",
+        "借款申请笔数",
+        "用信申请量",
+        "支用申请量",
+        "2025年上半年借款申请总笔数是多少",
+        "2025年3月的支用申请量有多少"
+      ],
+      "description": "观察进入借款流程的申请规模",
+      "grain": "借款申请记录",
+      "formula": "统计期间内 loan_application 记录数",
+      "subject_concept": "loan_application",
+      "aggregation": "count",
+      "unit": "笔"
+    },
+    {
+      "id": "dimension:term_months",
+      "type": "dimension",
+      "name": "借款期限",
+      "aliases": [
+        "期限",
+        "分期期数",
+        "借款月数"
+      ],
+      "field": "loan_application.term_months",
+      "value_type": "number"
+    },
+    {
+      "id": "dimension:loan_status",
+      "type": "dimension",
+      "name": "借款状态",
+      "aliases": [
+        "放款状态",
+        "用信状态"
+      ],
+      "field": "loan_application.loan_status",
+      "value_type": "category"
+    },
+    {
+      "id": "metric:loan_conversion_rate",
+      "type": "metric",
+      "name": "借款转化率",
+      "aliases": [
+        "授信借款转化率",
+        "用信转化率",
+        "支用转化率",
+        "授信到借款转化率",
+        "2025年上半年借款转化率是多少",
+        "2025年3月授信到首笔借款的转化情况怎么样"
+      ],
+      "description": "观察通过授信的用户中有多少进一步申请借款",
+      "grain": "用户",
+      "formula": "统计期间有借款申请的去重用户数 / 统计期间通过授信的去重用户数",
+      "subject_concept": "user",
+      "aggregation": "distinct_user_ratio",
+      "unit": "%"
+    },
+    {
+      "id": "metric:disbursed_amount",
+      "type": "metric",
+      "name": "放款金额",
+      "aliases": [
+        "放款总额",
+        "下款金额",
+        "实际放款金额",
+        "放款规模",
+        "2025年上半年放款总金额是多少",
+        "2025年5月下款金额是多少"
+      ],
+      "description": "观察统计期间实际发放的本金规模",
+      "grain": "已放款借款申请",
+      "formula": "loan_status = disbursed 的 disbursed_amount 总和",
+      "subject_concept": "loan_application",
+      "aggregation": "sum",
+      "unit": "元"
+    },
+    {
+      "id": "metric:repayment_completion_rate",
+      "type": "metric",
+      "name": "还款完成率",
+      "aliases": [
+        "还款履约率",
+        "账单完成率",
+        "还款结清率",
+        "还款完成比例",
+        "2025年上半年还款完成率是多少",
+        "2025年3月的还款履约情况怎么样"
+      ],
+      "description": "观察截至某一日期已到期还款期数的完成情况",
+      "grain": "已到期还款期数",
+      "formula": "due_date <= as_of_date 且 paid 的期数 / due_date <= as_of_date 的期数",
+      "subject_concept": "repayment_plan",
+      "aggregation": "ratio",
+      "unit": "%"
+    },
+    {
+      "id": "dimension:repayment_status",
+      "type": "dimension",
+      "name": "还款状态",
+      "aliases": [
+        "账单状态",
+        "履约状态"
+      ],
+      "field": "repayment_plan.repayment_status",
+      "value_type": "category"
+    },
+    {
+      "id": "dimension:overdue_days",
+      "type": "dimension",
+      "name": "逾期天数",
+      "aliases": [
+        "逾期时长",
+        "逾期天数分层"
+      ],
+      "field": "repayment_plan.overdue_days",
+      "value_type": "number"
+    },
+    {
+      "id": "metric:overdue_rate",
+      "type": "metric",
+      "name": "逾期率",
+      "aliases": [
+        "逾期比例",
+        "欠款逾期率",
+        "账单逾期率",
+        "逾期发生率",
+        "2025年上半年逾期率是多少",
+        "2025年3月发生逾期的比例有多高"
+      ],
+      "description": "观察截至某一日期已到期还款期数中的逾期比例",
+      "grain": "已到期还款期数",
+      "formula": "due_date <= as_of_date 且 overdue 的期数 / due_date <= as_of_date 的期数",
+      "subject_concept": "repayment_plan",
+      "aggregation": "ratio",
+      "unit": "%"
+    },
+    {
+      "id": "metric:overdue_principal",
+      "type": "metric",
+      "name": "逾期本金",
+      "aliases": [
+        "逾期本金余额",
+        "逾期未还本金",
+        "逾期欠款本金",
+        "逾期本金规模",
+        "2025年上半年逾期本金余额是多少",
+        "2025年1月末逾期未还的本金有多少"
+      ],
+      "description": "观察截至某一日期处于逾期状态的应还本金规模",
+      "grain": "逾期还款计划",
+      "formula": "due_date <= as_of_date 且 overdue 的 principal_due 总和",
+      "subject_concept": "repayment_plan",
+      "aggregation": "sum",
+      "unit": "元"
+    }
+  ],
+  "edges": [
+    {
+      "source": "concept:user",
+      "type": "implemented_by",
+      "target": "table:user"
+    },
+    {
+      "source": "table:user",
+      "type": "contains",
+      "target": "field:user.user_id"
+    },
+    {
+      "source": "table:user",
+      "type": "contains",
+      "target": "field:user.register_time"
+    },
+    {
+      "source": "table:user",
+      "type": "contains",
+      "target": "field:user.channel"
+    },
+    {
+      "source": "table:user",
+      "type": "contains",
+      "target": "field:user.risk_grade"
+    },
+    {
+      "source": "table:user",
+      "type": "contains",
+      "target": "field:user.city"
+    },
+    {
+      "source": "concept:credit_application",
+      "type": "implemented_by",
+      "target": "table:credit_application"
+    },
+    {
+      "source": "table:credit_application",
+      "type": "contains",
+      "target": "field:credit_application.credit_apply_id"
+    },
+    {
+      "source": "table:credit_application",
+      "type": "contains",
+      "target": "field:credit_application.user_id"
+    },
+    {
+      "source": "table:credit_application",
+      "type": "contains",
+      "target": "field:credit_application.apply_time"
+    },
+    {
+      "source": "table:credit_application",
+      "type": "contains",
+      "target": "field:credit_application.decision_time"
+    },
+    {
+      "source": "table:credit_application",
+      "type": "contains",
+      "target": "field:credit_application.credit_status"
+    },
+    {
+      "source": "table:credit_application",
+      "type": "contains",
+      "target": "field:credit_application.approved_amount"
+    },
+    {
+      "source": "table:credit_application",
+      "type": "contains",
+      "target": "field:credit_application.risk_grade"
+    },
+    {
+      "source": "table:credit_application",
+      "type": "contains",
+      "target": "field:credit_application.channel"
+    },
+    {
+      "source": "concept:loan_application",
+      "type": "implemented_by",
+      "target": "table:loan_application"
+    },
+    {
+      "source": "table:loan_application",
+      "type": "contains",
+      "target": "field:loan_application.loan_apply_id"
+    },
+    {
+      "source": "table:loan_application",
+      "type": "contains",
+      "target": "field:loan_application.credit_apply_id"
+    },
+    {
+      "source": "table:loan_application",
+      "type": "contains",
+      "target": "field:loan_application.user_id"
+    },
+    {
+      "source": "table:loan_application",
+      "type": "contains",
+      "target": "field:loan_application.apply_time"
+    },
+    {
+      "source": "table:loan_application",
+      "type": "contains",
+      "target": "field:loan_application.loan_status"
+    },
+    {
+      "source": "table:loan_application",
+      "type": "contains",
+      "target": "field:loan_application.loan_amount"
+    },
+    {
+      "source": "table:loan_application",
+      "type": "contains",
+      "target": "field:loan_application.disbursed_amount"
+    },
+    {
+      "source": "table:loan_application",
+      "type": "contains",
+      "target": "field:loan_application.disbursement_time"
+    },
+    {
+      "source": "table:loan_application",
+      "type": "contains",
+      "target": "field:loan_application.term_months"
+    },
+    {
+      "source": "concept:repayment_plan",
+      "type": "implemented_by",
+      "target": "table:repayment_plan"
+    },
+    {
+      "source": "table:repayment_plan",
+      "type": "contains",
+      "target": "field:repayment_plan.repayment_id"
+    },
+    {
+      "source": "table:repayment_plan",
+      "type": "contains",
+      "target": "field:repayment_plan.loan_apply_id"
+    },
+    {
+      "source": "table:repayment_plan",
+      "type": "contains",
+      "target": "field:repayment_plan.user_id"
+    },
+    {
+      "source": "table:repayment_plan",
+      "type": "contains",
+      "target": "field:repayment_plan.installment_no"
+    },
+    {
+      "source": "table:repayment_plan",
+      "type": "contains",
+      "target": "field:repayment_plan.due_date"
+    },
+    {
+      "source": "table:repayment_plan",
+      "type": "contains",
+      "target": "field:repayment_plan.principal_due"
+    },
+    {
+      "source": "table:repayment_plan",
+      "type": "contains",
+      "target": "field:repayment_plan.interest_due"
+    },
+    {
+      "source": "table:repayment_plan",
+      "type": "contains",
+      "target": "field:repayment_plan.repayment_status"
+    },
+    {
+      "source": "table:repayment_plan",
+      "type": "contains",
+      "target": "field:repayment_plan.paid_time"
+    },
+    {
+      "source": "concept:user",
+      "type": "submits",
+      "target": "concept:credit_application"
+    },
+    {
+      "source": "concept:user",
+      "type": "submits",
+      "target": "concept:loan_application"
+    },
+    {
+      "source": "concept:credit_application",
+      "type": "enables",
+      "target": "concept:loan_application"
+    },
+    {
+      "source": "concept:loan_application",
+      "type": "creates",
+      "target": "concept:repayment_plan"
+    },
+    {
+      "source": "metric:credit_application_count",
+      "type": "reads",
+      "target": "table:credit_application"
+    },
+    {
+      "source": "metric:credit_application_count",
+      "type": "measures",
+      "target": "concept:credit_application"
+    },
+    {
+      "source": "metric:credit_application_count",
+      "type": "supports_dimension",
+      "target": "dimension:channel"
+    },
+    {
+      "source": "metric:credit_application_count",
+      "type": "supports_dimension",
+      "target": "dimension:risk_grade"
+    },
+    {
+      "source": "metric:credit_application_count",
+      "type": "supports_dimension",
+      "target": "dimension:city"
+    },
+    {
+      "source": "metric:credit_application_count",
+      "type": "supports_dimension",
+      "target": "dimension:credit_status"
+    },
+    {
+      "source": "metric:credit_application_count",
+      "type": "uses_time_field",
+      "target": "field:credit_application.apply_time"
+    },
+    {
+      "source": "metric:credit_approval_rate",
+      "type": "reads",
+      "target": "table:credit_application"
+    },
+    {
+      "source": "metric:credit_approval_rate",
+      "type": "measures",
+      "target": "concept:credit_application"
+    },
+    {
+      "source": "metric:credit_approval_rate",
+      "type": "supports_dimension",
+      "target": "dimension:channel"
+    },
+    {
+      "source": "metric:credit_approval_rate",
+      "type": "supports_dimension",
+      "target": "dimension:risk_grade"
+    },
+    {
+      "source": "metric:credit_approval_rate",
+      "type": "supports_dimension",
+      "target": "dimension:city"
+    },
+    {
+      "source": "metric:credit_approval_rate",
+      "type": "uses_time_field",
+      "target": "field:credit_application.apply_time"
+    },
+    {
+      "source": "metric:avg_approved_amount",
+      "type": "reads",
+      "target": "table:credit_application"
+    },
+    {
+      "source": "metric:avg_approved_amount",
+      "type": "measures",
+      "target": "concept:credit_application"
+    },
+    {
+      "source": "metric:avg_approved_amount",
+      "type": "supports_dimension",
+      "target": "dimension:channel"
+    },
+    {
+      "source": "metric:avg_approved_amount",
+      "type": "supports_dimension",
+      "target": "dimension:risk_grade"
+    },
+    {
+      "source": "metric:avg_approved_amount",
+      "type": "supports_dimension",
+      "target": "dimension:city"
+    },
+    {
+      "source": "metric:avg_approved_amount",
+      "type": "uses_time_field",
+      "target": "field:credit_application.decision_time"
+    },
+    {
+      "source": "metric:loan_application_count",
+      "type": "reads",
+      "target": "table:loan_application"
+    },
+    {
+      "source": "metric:loan_application_count",
+      "type": "measures",
+      "target": "concept:loan_application"
+    },
+    {
+      "source": "metric:loan_application_count",
+      "type": "reads",
+      "target": "table:credit_application"
+    },
+    {
+      "source": "metric:loan_application_count",
+      "type": "measures",
+      "target": "concept:credit_application"
+    },
+    {
+      "source": "metric:loan_application_count",
+      "type": "supports_dimension",
+      "target": "dimension:city"
+    },
+    {
+      "source": "metric:loan_application_count",
+      "type": "supports_dimension",
+      "target": "dimension:term_months"
+    },
+    {
+      "source": "metric:loan_application_count",
+      "type": "supports_dimension",
+      "target": "dimension:loan_status"
+    },
+    {
+      "source": "metric:loan_application_count",
+      "type": "uses_time_field",
+      "target": "field:loan_application.apply_time"
+    },
+    {
+      "source": "metric:loan_conversion_rate",
+      "type": "reads",
+      "target": "table:credit_application"
+    },
+    {
+      "source": "metric:loan_conversion_rate",
+      "type": "measures",
+      "target": "concept:credit_application"
+    },
+    {
+      "source": "metric:loan_conversion_rate",
+      "type": "reads",
+      "target": "table:loan_application"
+    },
+    {
+      "source": "metric:loan_conversion_rate",
+      "type": "measures",
+      "target": "concept:loan_application"
+    },
+    {
+      "source": "metric:loan_conversion_rate",
+      "type": "supports_dimension",
+      "target": "dimension:channel"
+    },
+    {
+      "source": "metric:loan_conversion_rate",
+      "type": "supports_dimension",
+      "target": "dimension:risk_grade"
+    },
+    {
+      "source": "metric:loan_conversion_rate",
+      "type": "supports_dimension",
+      "target": "dimension:city"
+    },
+    {
+      "source": "metric:loan_conversion_rate",
+      "type": "supports_dimension",
+      "target": "dimension:term_months"
+    },
+    {
+      "source": "metric:loan_conversion_rate",
+      "type": "uses_time_field",
+      "target": "field:credit_application.apply_time"
+    },
+    {
+      "source": "metric:loan_conversion_rate",
+      "type": "uses_time_field",
+      "target": "field:loan_application.apply_time"
+    },
+    {
+      "source": "metric:disbursed_amount",
+      "type": "reads",
+      "target": "table:loan_application"
+    },
+    {
+      "source": "metric:disbursed_amount",
+      "type": "measures",
+      "target": "concept:loan_application"
+    },
+    {
+      "source": "metric:disbursed_amount",
+      "type": "supports_dimension",
+      "target": "dimension:city"
+    },
+    {
+      "source": "metric:disbursed_amount",
+      "type": "supports_dimension",
+      "target": "dimension:term_months"
+    },
+    {
+      "source": "metric:disbursed_amount",
+      "type": "supports_dimension",
+      "target": "dimension:loan_status"
+    },
+    {
+      "source": "metric:disbursed_amount",
+      "type": "uses_time_field",
+      "target": "field:loan_application.disbursement_time"
+    },
+    {
+      "source": "metric:repayment_completion_rate",
+      "type": "reads",
+      "target": "table:repayment_plan"
+    },
+    {
+      "source": "metric:repayment_completion_rate",
+      "type": "measures",
+      "target": "concept:repayment_plan"
+    },
+    {
+      "source": "metric:repayment_completion_rate",
+      "type": "reads",
+      "target": "table:loan_application"
+    },
+    {
+      "source": "metric:repayment_completion_rate",
+      "type": "measures",
+      "target": "concept:loan_application"
+    },
+    {
+      "source": "metric:repayment_completion_rate",
+      "type": "supports_dimension",
+      "target": "dimension:repayment_status"
+    },
+    {
+      "source": "metric:repayment_completion_rate",
+      "type": "supports_dimension",
+      "target": "dimension:overdue_days"
+    },
+    {
+      "source": "metric:repayment_completion_rate",
+      "type": "uses_time_field",
+      "target": "field:repayment_plan.due_date"
+    },
+    {
+      "source": "metric:overdue_rate",
+      "type": "reads",
+      "target": "table:repayment_plan"
+    },
+    {
+      "source": "metric:overdue_rate",
+      "type": "measures",
+      "target": "concept:repayment_plan"
+    },
+    {
+      "source": "metric:overdue_rate",
+      "type": "reads",
+      "target": "table:loan_application"
+    },
+    {
+      "source": "metric:overdue_rate",
+      "type": "measures",
+      "target": "concept:loan_application"
+    },
+    {
+      "source": "metric:overdue_rate",
+      "type": "supports_dimension",
+      "target": "dimension:repayment_status"
+    },
+    {
+      "source": "metric:overdue_rate",
+      "type": "supports_dimension",
+      "target": "dimension:overdue_days"
+    },
+    {
+      "source": "metric:overdue_rate",
+      "type": "uses_time_field",
+      "target": "field:repayment_plan.due_date"
+    },
+    {
+      "source": "metric:overdue_principal",
+      "type": "reads",
+      "target": "table:repayment_plan"
+    },
+    {
+      "source": "metric:overdue_principal",
+      "type": "measures",
+      "target": "concept:repayment_plan"
+    },
+    {
+      "source": "metric:overdue_principal",
+      "type": "reads",
+      "target": "table:loan_application"
+    },
+    {
+      "source": "metric:overdue_principal",
+      "type": "measures",
+      "target": "concept:loan_application"
+    },
+    {
+      "source": "metric:overdue_principal",
+      "type": "supports_dimension",
+      "target": "dimension:overdue_days"
+    },
+    {
+      "source": "metric:overdue_principal",
+      "type": "supports_dimension",
+      "target": "dimension:repayment_status"
+    },
+    {
+      "source": "metric:overdue_principal",
+      "type": "uses_time_field",
+      "target": "field:repayment_plan.due_date"
+    }
+  ]
+}
