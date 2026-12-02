@@ -11,7 +11,7 @@
 
 ## 表一 user 用户表
 
-文件：`data/user.csv`
+`data/business/lending.db` 中的 `user` 表。
 
 主键：`user_id`
 
@@ -22,12 +22,14 @@
 | gender | string | male、female、unknown |
 | age | integer | 18 至 60 |
 | city_level | string | first、second、third、other |
-| channel | string | organic、app、partner、telemarketing |
-| risk_level | string | A、B、C、D |
+| region | string | 大区：east_china、north_china、south_china、west_china |
+| channel | string | **注册渠道**：organic、app、partner、telemarketing（注意与授信/借款动作渠道区分） |
+| risk_level | string | 注册初始风险分层：A、B、C、D |
+| phone_masked | string | 模拟脱敏手机号（敏感列，仅用于 SQL 防火墙拦截演练） |
 
 ## 表二 credit_application 授信申请记录表
 
-文件：`data/credit_application.csv`
+`data/business/lending.db` 中的 `credit_application` 表。
 
 主键：`credit_apply_id`
 
@@ -37,6 +39,8 @@
 |---|---|---|
 | credit_apply_id | string | 授信申请唯一标识 |
 | user_id | string | 申请用户 |
+| channel | string | **授信动作渠道**：app、h5、mini_program、partner_api（表示发起授信的渠道，区别于注册渠道） |
+| product_type | string | 产品类型：cash_loan（现金贷）、installment（分期消费）、credit_line（循环额度） |
 | apply_time | datetime | 申请时间，不早于注册时间 |
 | apply_amount | decimal | 用户申请额度 |
 | approved_amount | decimal | 审批通过额度，拒绝时为 0 |
@@ -47,28 +51,31 @@
 
 ## 表三 loan_application 借款申请记录表
 
-文件：`data/loan_application.csv`
+`data/business/lending.db` 中的 `loan_application` 表。
 
 主键：`loan_apply_id`
 
-关联键：`user_id` 关联 user.user_id；`credit_apply_id` 关联 credit_application.credit_apply_id
+关联键：`user_id` 关联 user.user_id；`credit_apply_id` 关联 credit_application.credit_apply_id（1 笔授信可对应 1~3 笔借款，即 1:N 关系）
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | loan_apply_id | string | 借款申请唯一标识 |
 | user_id | string | 借款用户 |
 | credit_apply_id | string | 对应的已通过授信申请 |
+| channel | string | **借款动作渠道**：app、h5、mini_program、partner_api（表示发起借款/支用的渠道，区别于注册渠道与授信渠道） |
+| product_type | string | 产品类型：cash_loan、installment、credit_line |
 | apply_time | datetime | 借款申请时间 |
 | loan_amount | decimal | 申请借款金额 |
 | term_months | integer | 3、6、9、12 个月 |
 | annual_interest_rate | decimal | 年化利率，例如 0.18 |
 | loan_status | string | approved、rejected、cancelled、disbursed |
 | disbursement_time | datetime | 放款时间；未放款时为空 |
-| disbursed_amount | decimal | 实际放款金额，未放款时为 0 |
+| disbursed_amount | decimal | 实际放款本金，未放款时为 0（不含服务费） |
+| service_fee | decimal | 放款服务费，仅已放款时有值 |
 
 ## 表四 repayment_plan 还款计划表
 
-文件：`data/repayment_plan.csv`
+`data/business/lending.db` 中的 `repayment_plan` 表。
 
 主键：`repayment_id`
 
