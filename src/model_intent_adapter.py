@@ -10,7 +10,7 @@ from pathlib import Path
 if os.name == "nt":
     import winreg
 
-from project_paths import CONFIG_DIR
+from project_paths import CONFIG_DIR, PROJECT_ROOT
 from run_intent_pipeline import build_rule_intent, execute_intent, load_cards, validate_intent
 
 
@@ -18,13 +18,32 @@ CONFIG_PATH = CONFIG_DIR / "model_provider.json"
 EXAMPLE_CONFIG_PATH = CONFIG_DIR / "model_provider.example.json"
 SCHEMA_PATH = CONFIG_DIR / "intent_schema.json"
 SEMANTICS_PATH = CONFIG_DIR / "semantic_layer.json"
+DOTENV_PATH = PROJECT_ROOT / ".env"
+
+
+def _read_dotenv_value(name: str) -> str | None:
+    if not DOTENV_PATH.exists():
+        return None
+    for raw_line in DOTENV_PATH.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        if k.strip() == name:
+            val = v.strip().strip('"').strip("'")
+            if val and not val.startswith("请把") and not val.startswith("YOUR_"):
+                return val
+    return None
 
 
 def read_api_key_env(name: str) -> str | None:
-    """读取当前进程变量；Windows 下兼容读取刚写入的用户级变量。"""
+    """读取当前进程变量；未设置时自动读取项目根目录 .env，Windows 下兼容用户级变量。"""
     value = os.environ.get(name)
     if value:
         return value
+    dotenv_value = _read_dotenv_value(name)
+    if dotenv_value:
+        return dotenv_value
     if os.name == "nt":
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:

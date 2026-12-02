@@ -19,14 +19,18 @@ SCHEMA = {
             gender TEXT,
             age INTEGER,
             city_level TEXT,
+            region TEXT,
             channel TEXT,
-            risk_level TEXT
+            risk_level TEXT,
+            phone_masked TEXT
         )
     """,
     "credit_application": """
         CREATE TABLE credit_application (
             credit_apply_id TEXT PRIMARY KEY,
             user_id TEXT NOT NULL,
+            channel TEXT NOT NULL,
+            product_type TEXT NOT NULL,
             apply_time TEXT NOT NULL,
             apply_amount REAL NOT NULL,
             approved_amount REAL NOT NULL,
@@ -42,6 +46,8 @@ SCHEMA = {
             loan_apply_id TEXT PRIMARY KEY,
             user_id TEXT NOT NULL,
             credit_apply_id TEXT NOT NULL,
+            channel TEXT NOT NULL,
+            product_type TEXT NOT NULL,
             apply_time TEXT NOT NULL,
             loan_amount REAL NOT NULL,
             term_months INTEGER NOT NULL,
@@ -49,6 +55,7 @@ SCHEMA = {
             loan_status TEXT NOT NULL,
             disbursement_time TEXT,
             disbursed_amount REAL NOT NULL,
+            service_fee REAL NOT NULL,
             FOREIGN KEY (user_id) REFERENCES user(user_id),
             FOREIGN KEY (credit_apply_id) REFERENCES credit_application(credit_apply_id)
         )

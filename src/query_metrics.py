@@ -57,15 +57,19 @@ def run_metrics(conn: sqlite3.Connection, start: str, end: str, as_of: str, filt
     results = []
 
     credit_columns = {
-        "user_id": "ca.user_id", "channel": "u.channel", "city": "u.city_level",
+        "user_id": "ca.user_id", "channel": "ca.channel", "register_channel": "u.channel",
+        "city": "u.city_level", "region": "u.region", "product_type": "ca.product_type",
         "risk_grade": "ca.risk_grade", "credit_status": "ca.credit_status",
     }
     loan_columns = {
-        "user_id": "la.user_id", "channel": "u.channel", "city": "u.city_level",
-        "risk_grade": "ca.risk_grade", "term_months": "la.term_months", "loan_status": "la.loan_status",
+        "user_id": "la.user_id", "channel": "la.channel", "register_channel": "u.channel",
+        "credit_channel": "ca.channel", "city": "u.city_level", "region": "u.region",
+        "product_type": "la.product_type", "risk_grade": "ca.risk_grade",
+        "term_months": "la.term_months", "loan_status": "la.loan_status",
     }
     repayment_columns = {
-        "user_id": "la.user_id", "channel": "u.channel", "city": "u.city_level",
+        "user_id": "la.user_id", "channel": "la.channel", "register_channel": "u.channel",
+        "city": "u.city_level", "region": "u.region", "product_type": "la.product_type",
         "term_months": "la.term_months", "repayment_status": "rp.repayment_status",
         "overdue_days": "rp.overdue_days",
     }

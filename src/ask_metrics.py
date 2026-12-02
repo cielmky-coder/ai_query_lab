@@ -16,68 +16,33 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 
-LEGACY_ALIASES = {
-    "credit_application_count": ["授信申请数", "授信申请量", "授信申请", "申请授信"],
-    "credit_approval_rate": ["授信通过率", "授信审批通过率", "批核通过率", "审批通过率", "过件率", "核准率"],
-    "avg_approved_amount": ["平均授信额度", "平均额度", "平均批核额度", "户均授信额度", "平均获批金额", "平均授信通过额度", "平均审批通过额度"],
-    "loan_application_count": ["借款申请数", "借款申请量", "借款申请", "申请借款", "发起借款", "支用申请量", "用信申请量", "用信申请"],
-    "loan_conversion_rate": ["借款转化率", "授信转借款", "借款转化"],
-    "disbursed_amount": ["放款金额", "放款总金额", "放款总额", "累计放款", "下款金额"],
-    "repayment_completion_rate": ["还款完成率", "还款率", "还款达成率", "按时结清率", "还款履约", "结清率", "按期还清"],
-    "overdue_rate": ["逾期率", "逾期比例", "逾期情况", "逾期客户占比", "欠款逾期率", "逾期占比"],
-    "overdue_principal": ["逾期本金", "逾期金额", "逾期本金余额", "逾期欠款本金", "逾期未还本金"],
-}
-
-
 def load_semantic_aliases() -> dict[str, list[str]]:
-    """以指标语义层为主，保留旧别名作为兼容兜底。"""
-    try:
-        semantics_path = CONFIG_DIR / "semantic_layer.json"
-        cards_path = CONFIG_DIR / "metric_cards.json"
-        semantics = json.loads(semantics_path.read_text(encoding="utf-8"))
-        cards = json.loads(cards_path.read_text(encoding="utf-8"))
-        card_names = {item["metric_id"]: item["name"] for item in cards}
-        aliases = {}
-        for item in semantics["metrics"]:
-            values = list(item.get("aliases", []))
-            if item["metric_id"] in card_names:
-                values.append(card_names[item["metric_id"]])
-            values.extend(LEGACY_ALIASES.get(item["metric_id"], []))
-            aliases[item["metric_id"]] = sorted(set(values), key=len, reverse=True)
-        return aliases
-    except (OSError, json.JSONDecodeError, KeyError):
-        return LEGACY_ALIASES
-
-
-ALIASES = load_semantic_aliases()
+    """只从语义层和指标卡加载指标别名。"""
+    semantics_path = CONFIG_DIR / "semantic_layer.json"
+    cards_path = CONFIG_DIR / "metric_cards.json"
+    semantics = json.loads(semantics_path.read_text(encoding="utf-8"))
+    cards = json.loads(cards_path.read_text(encoding="utf-8"))
+    card_names = {item["metric_id"]: item["name"] for item in cards}
+    aliases = {}
+    for item in semantics["metrics"]:
+        values = list(item.get("aliases", []))
+        metric_id = item["metric_id"]
+        if metric_id in card_names:
+            values.append(card_names[metric_id])
+        aliases[metric_id] = sorted(set(values), key=len, reverse=True)
+    return aliases
 
 
 def detect_metric(question: str) -> str | None:
-    if "授信" in question and any(word in question for word in ["通过", "批准", "核准", "过件"]):
-        if any(word in question for word in ["平均", "户均", "额度", "金额"]):
-            return "avg_approved_amount"
-        return "credit_approval_rate"
-    if any(word in question for word in ["授信到", "授信后", "支用转化", "支用的转化", "借款转化", "借款行为的用户占比"]):
-        return "loan_conversion_rate"
-    if any(word in question for word in ["放款", "下款"]) and any(word in question for word in ["金额", "总额", "规模"]):
-        return "disbursed_amount"
-    if any(word in question for word in ["还款", "结清", "履约", "按期还清"]):
-        if any(word in question for word in ["完成率", "还款率", "结清率", "履约", "比例", "按期", "按时"]):
-            return "repayment_completion_rate"
-    if "逾期" in question:
-        if any(word in question for word in ["本金", "欠款金额", "欠款本金"]):
-            return "overdue_principal"
-        return "overdue_rate"
-    if "overdue" in question.lower() and "本金" in question:
-        return "overdue_principal"
+    normalized_question = question.lower()
     matches = []
-    for metric_id, aliases in ALIASES.items():
+    for metric_id, aliases in load_semantic_aliases().items():
         for alias in aliases:
-            if alias in question:
+            if alias.lower() in normalized_question:
                 matches.append((len(alias), metric_id))
     if not matches:
         return None
-    matches.sort(reverse=True)
+    matches.sort(key=lambda item: (-item[0], item[1]))
     return matches[0][1]
 
 
@@ -162,7 +127,8 @@ def main() -> None:
     args = parser.parse_args()
     metric_id = detect_metric(args.question)
     if not metric_id:
-        print("未识别到指标。当前支持：" + "、".join(alias[0] for alias in ALIASES.values()))
+        aliases = load_semantic_aliases()
+        print("未识别到指标。当前支持：" + "、".join(next(iter(values), "") for values in aliases.values()))
         raise SystemExit(2)
     start, end = detect_period(args.question)
     conn = sqlite3.connect(DB_PATH)
