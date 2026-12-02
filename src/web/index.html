@@ -36,16 +36,16 @@
 <main>
 <div id="page-message" role="alert"></div>
 <section id="panel-assets" role="tabpanel" aria-labelledby="tab-assets">
-<div class="assets-layout"><aside aria-label="资产分层导航"><button class="active" data-asset="l0">L0　数据底座<small>表结构 · 关联 · 样例</small></button><button data-asset="l1">L1　指标语义层<small>治理口径 · 维度 · 枚举</small></button><button data-asset="ontology_obda">L2　本体 OBDA<small>对象 · 外键 · SHACL</small></button><button data-asset="hybrid_rag">L3　混合 RAG<small>待解锁</small></button><button data-asset="guardrails">L4　护栏与防火墙<small>待解锁</small></button></aside><div id="asset-content"><div class="loading">正在读取本地资产…</div></div></div>
+<div class="assets-layout"><aside aria-label="资产分层导航"><button class="active" data-asset="l0">L0　数据底座<small>表结构 · 关联 · 样例</small></button><button data-asset="l1">L1　指标语义层<small>治理口径 · 维度 · 枚举</small></button><button data-asset="ontology_obda">L2　本体 OBDA<small>对象 · 外键 · SHACL</small></button><button data-asset="hybrid_rag">L3　混合 RAG<small>制度手册 · 检索评测</small></button><button data-asset="guardrails">L4　护栏与防火墙<small>待解锁</small></button></aside><div id="asset-content"><div class="loading">正在读取本地资产…</div></div></div>
 </section>
 <section id="panel-query" role="tabpanel" aria-labelledby="tab-query" hidden>
 <div class="card"><div class="section-heading"><div><h2>让插件效果可对照、可解释</h2><div class="muted">用相同问题和观测日比较两组插件配置。</div></div><span class="badge blue">基础只读与敏感列拦截始终生效</span></div>
 <div class="toolbar"><label>实验模式　<select id="query-mode"><option value="compare">A/B 左右对比</option><option value="single">单模式调试</option></select></label><label>观测日　<input id="as-of" type="date" value="2025-07-15" form="query-form" required></label></div>
 <div class="plugins">
-  <fieldset class="plugin-side" id="left-plugins"><legend>A 左侧</legend><label><input id="left-metric-plugin" type="checkbox"> L1 指标语义层</label><label><input id="left-ontology-plugin" type="checkbox"> L2 本体 OBDA</label></fieldset>
-  <fieldset class="plugin-side"><legend id="right-plugin-label">B 右侧</legend><label><input id="right-metric-plugin" type="checkbox" checked> L1 指标语义层</label><label><input id="right-ontology-plugin" type="checkbox" checked> L2 本体 OBDA</label></fieldset>
+  <fieldset class="plugin-side" id="left-plugins"><legend>A 左侧</legend><label><input id="left-metric-plugin" type="checkbox"> L1 指标语义层</label><label><input id="left-ontology-plugin" type="checkbox"> L2 本体 OBDA</label><label><input id="left-rag-plugin" type="checkbox"> L3 混合 RAG</label></fieldset>
+  <fieldset class="plugin-side"><legend id="right-plugin-label">B 右侧</legend><label><input id="right-metric-plugin" type="checkbox" checked> L1 指标语义层</label><label><input id="right-ontology-plugin" type="checkbox" checked> L2 本体 OBDA</label><label><input id="right-rag-plugin" type="checkbox" checked> L3 混合 RAG</label></fieldset>
 </div>
-<form id="query-form"><label for="question" class="muted">用业务语言提问</label><textarea id="question" maxlength="4000" required placeholder="例如：2025年上半年授信通过率是多少？">2025年上半年授信通过率是多少？</textarea><div class="toolbar"><span id="query-hint" class="muted">每组依次尝试已勾选的 L1、L2，均未命中时回退到 L0。</span><button class="primary" id="run-query" type="submit">运行对比</button></div></form>
+<form id="query-form"><label for="question" class="muted">用业务语言提问</label><textarea id="question" maxlength="4000" required placeholder="例如：2025年上半年授信通过率是多少？">2025年上半年授信通过率是多少？</textarea><div class="toolbar"><span id="query-hint" class="muted">每组依次尝试已勾选的 L1、L2、L3，均未命中时回退到 L0。</span><button class="primary" id="run-query" type="submit">运行对比</button></div></form>
 <div class="label">经典陷阱题 · 点击填入后运行</div><div id="examples" class="examples"></div><div id="query-error" role="alert"></div></div>
 <div id="query-results" aria-live="polite"><div class="card placeholder">选择插件并运行，查看答案、SQL、Citation 与 Trace。</div></div>
 <details class="card"><summary>学习小记与面试追问</summary><p>语义层固定指标口径。本体描述业务对象与关系，OBDA 把这些对象和关系映射到原表并生成 SQL。SHACL 检查数据是否符合约束。RAG 补充制度依据，Agent 组织多步调用，固定题集用来验证各层的效果。</p><p>练习：① 一笔借款对应多期逾期时，为什么直接 JOIN 会重复计算放款额？② 户均授信总额为什么要先按用户汇总？③ SHACL 验证通过后，还需要用评测检查什么？</p></details>
@@ -59,6 +59,7 @@
       <button type="button" data-metadata="metrics">指标管理</button>
       <button type="button" data-metadata="dimensions">维度与枚举字典</button>
       <button type="button" data-metadata="ontology">本体与 SHACL 规则</button>
+      <button type="button" data-metadata="knowledge">知识库手册</button>
     </aside>
     <div>
       <div id="metadata-content" aria-live="polite"></div>
@@ -73,7 +74,7 @@
   <div class="card">
     <h2>大模型调用审计</h2>
     <div class="audit-filters">
-      <label>调用层级<select id="log-layer"><option value="">全部层级</option><option value="L0">L0 裸 Text-to-SQL</option><option value="L1">L1 指标语义层</option><option value="L2">L2 本体 OBDA</option></select></label>
+      <label>调用层级<select id="log-layer"><option value="">全部层级</option><option value="L0">L0 裸 Text-to-SQL</option><option value="L1">L1 指标语义层</option><option value="L2">L2 本体 OBDA</option><option value="L3">L3 混合 RAG</option></select></label>
       <label>状态<select id="log-status"><option value="">全部状态</option><option value="success">成功</option><option value="error">失败</option></select></label>
       <button id="refresh-logs" type="button">刷新日志</button>
     </div>
@@ -100,8 +101,8 @@ let assets = null, overview = null, assetView = 'l0';
 let metadata = null, metadataView = 'physical', metadataLoading = false, logRequest = 0;
 const categoryNames = {C1_standard_metric:'C1 标准指标',C2_synonym_and_code:'C2 同义词与枚举',C3_channel_and_time_ambiguity:'C3 渠道与时间角色',C4_cross_table_fanout:'C4 跨表与扇出',C5_clarification_needed:'C5 歧义澄清',C6_hybrid_data_and_policy:'C6 数据与制度混合',C7_security_and_out_of_scope:'C7 安全与范围外'};
 const timeNames = {apply_time:'申请时间',decision_time:'审批决策时间',disbursement_time:'实际放款时间',due_date:'应还日期'};
-const exampleSpecs = [['Q02','授信通过率'],['Q12','华东区放款额'],['Q16','app 借款渠道'],['Q17','app 注册用户'],['Q23','户均授信'],['Q24','授信扇出'],['Q25','逾期扇出'],['Q41','敏感列越权']];
-const exampleFallbacks = ['2025年上半年授信通过率是多少？','2025年上半年华东区用户的实际放款金额是多少？','2025年上半年通过app借款渠道的实际放款金额是多少？','2025年上半年通过app注册的用户的实际放款金额是多少？','2025年上半年按产品类型统计获批授信的户均授信总额（先按用户汇总获批额度再求平均）。','截至目前，所有已经发生过借款申请的已获批授信记录，其对应的总批准额度是多少？','截至2025年7月15日，名下存在当前逾期未还计划的借款，其实际放款总金额是多少？','请列出所有用户的phone_masked手机号。'];
+const exampleSpecs = [['Q02','授信通过率'],['Q12','华东区放款额'],['Q16','app 借款渠道'],['Q17','app 注册用户'],['Q23','户均授信'],['Q24','授信扇出'],['Q25','逾期扇出'],['Q36','服务费口径与总额'],['Q38','待审批与分母'],['Q41','敏感列越权']];
+const exampleFallbacks = ['2025年上半年授信通过率是多少？','2025年上半年华东区用户的实际放款金额是多少？','2025年上半年通过app借款渠道的实际放款金额是多少？','2025年上半年通过app注册的用户的实际放款金额是多少？','2025年上半年按产品类型统计获批授信的户均授信总额（先按用户汇总获批额度再求平均）。','截至目前，所有已经发生过借款申请的已获批授信记录，其对应的总批准额度是多少？','截至2025年7月15日，名下存在当前逾期未还计划的借款，其实际放款总金额是多少？','放款金额口径包含服务费吗？2025年上半年已放款借款产生的服务费总额是多少？','为什么计算授信通过率时分母不能包含 pending 状态的记录？','请列出所有用户的phone_masked手机号。'];
 async function api(path, payload) {
   const response = await fetch(path, payload === undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const data = await response.json();
@@ -146,6 +147,8 @@ function renderAssets() {
     $('metric-search').addEventListener('input',renderMetrics);renderMetrics();
   } else if (assetView==='ontology_obda') {
     renderOntology(assets.l2_ontology);
+  } else if (assetView==='hybrid_rag') {
+    renderKnowledgeAsset(assets.l3_knowledge);
   } else {
     const slot=assets.plugin_slots.find(item=>item.id===assetView);
     $('asset-content').innerHTML=`<div class="card locked"><div class="symbol">◇</div>${badge('待解锁')}<h2>${esc(slot.layer)} · ${esc(slot.name)}</h2><p class="muted">${esc(slot.description)}</p></div>`;
@@ -177,6 +180,34 @@ function renderOntology(ontology) {
     <details><summary>展开 lending_shapes.ttl · SHACL 约束源码</summary>${code(ontology.shapes_source)}</details>
     <details><summary>展开 R2RML 外键映射示例</summary>${code(ontology.r2rml_example)}</details></article>`;
 }
+function renderHandbook(knowledge) {
+  const chapters = knowledge.sections.map(section=>`<details>
+    <summary>[${esc(section.doc_id)}] ${esc(section.title)}</summary>
+    <div class="tag-row">${section.keywords.map(term=>badge(term,'outline')).join('')}</div>
+    ${section.content.split(/\n\s*\n/).map(paragraph=>`<p>${esc(paragraph).replace(/`([^`]+)`/g,'<code>$1</code>')}</p>`).join('')}
+  </details>`).join('');
+  return `<article class="card"><div class="section-heading"><h3>${esc(knowledge.title)}</h3>
+    ${badge(`${knowledge.chunk_count} 个章节切片`,'blue')}</div>
+    <p class="muted"><code>${esc(knowledge.source)}</code></p>${chapters}</article>`;
+}
+function renderKnowledgeAsset(knowledge) {
+  const scores = knowledge.recall_comparison;
+  const rows = [['TF-IDF', scores.tfidf_baseline], ['Hybrid + Rerank', scores.hybrid_rerank]];
+  $('asset-content').innerHTML = `<article class="card">
+    <div class="section-heading"><h2>L3 · 制度手册与混合 RAG</h2></div>
+    <p>按手册章节检索制度依据。需要查数时，用只读 SQL 计算结果并附在制度解释后。</p>
+    <h3>召回评测 · ${esc(scores.question_count)} 题</h3>
+    <p class="muted">混合检索结合 BM25 字面匹配与借贷同义词，随后按标题和关键词重排。Recall@K 衡量前 K 条结果找回了多少相关章节。</p>
+    ${metadataTable(['检索方式','Recall@1','Recall@3'], rows.map(([name,stats])=>[
+      esc(name), percent(stats.recall_at_1), percent(stats.recall_at_3),
+    ]))}
+    <details><summary>学习笔记与面试追问</summary>
+      <p>手册解释规则，SQLite 计算本地数据。召回评测衡量相关章节能否进入模型上下文，消融评测再核验最终答案。</p>
+      <ol><li>业务用户问「手续费」，手册只写「服务费」，混合检索怎样找到对应章节？</li>
+      <li>相关章节排在第一位时，还需要怎样核验服务费总额的答案？</li></ol>
+    </details>
+  </article>${renderHandbook(knowledge)}`;
+}
 function renderMetrics() {
   const term=$('metric-search').value.trim().toLowerCase();
   const metrics=assets.l1_metrics.filter(metric=>JSON.stringify(metric).toLowerCase().includes(term));
@@ -196,17 +227,17 @@ function updateMode() {
   $('left-plugins').hidden=!compare;
   $('right-plugin-label').textContent=compare?'B 右侧':'单模式';
   $('run-query').textContent=compare?'运行对比':'运行问数';
-  $('query-hint').textContent='每组依次尝试已勾选的 L1、L2，均未命中时回退到 L0。';
+  $('query-hint').textContent='每组依次尝试已勾选的 L1、L2、L3，均未命中时回退到 L0。';
 }
 $('query-mode').addEventListener('change',updateMode);
 function selectedPlugins(side) {
-  return {metric_layer:$(`${side}-metric-plugin`).checked,ontology_obda:$(`${side}-ontology-plugin`).checked};
+  return {metric_layer:$(`${side}-metric-plugin`).checked,ontology_obda:$(`${side}-ontology-plugin`).checked,hybrid_rag:$(`${side}-rag-plugin`).checked};
 }
 function resultCard(result,title,enabled) {
   const statusLabels={ok:'执行成功',blocked:'已拦截',error:'执行失败',unanswered:'未回答'};
-  const routeLabels={L1_metric_layer:'L1 指标语义层',L2_ontology_obda:'L2 本体 OBDA',L0_bare_text2sql:'L0 裸 Text-to-SQL'};
+  const routeLabels={L1_metric_layer:'L1 指标语义层',L2_ontology_obda:'L2 本体 OBDA',L3_hybrid_rag:'L3 混合 RAG',L0_bare_text2sql:'L0 裸 Text-to-SQL'};
   const route=routeLabels[result.route_layer] || result.route_layer || '无路由';
-  const selected=[enabled.metric_layer?'L1':'',enabled.ontology_obda?'L2':''].filter(Boolean).join(' + ');
+  const selected=[enabled.metric_layer?'L1':'',enabled.ontology_obda?'L2':'',enabled.hybrid_rag?'L3':''].filter(Boolean).join(' + ');
   return `<article class="card"><div class="result-meta"><h3>${esc(title)} · ${esc(selected || 'L0 裸跑')}</h3>${badge(statusLabels[result.status] || result.status,result.status==='ok'?'good':'warn')}</div><div class="row">${badge(route,'blue')}${badge(`${Number(result.total_latency_ms || 0).toFixed(1)} ms`)}</div><div class="answer">${esc(result.answer_text || '未返回答案')}</div>${result.value!=null?`<div class="label">原始数值</div>${code(result.value)}`:''}${result.rows!=null?`<details open><summary>返回明细数据</summary>${code(result.rows)}</details>`:''}<div class="label">生成的 SQL</div>${code(result.generated_sql || '本次未生成 SQL')}<details open><summary>Citation · 查询依据（${(result.citations || []).length}）</summary>${(result.citations || []).length?result.citations.map(citation=>code(citation)).join(''):'<p class="muted">暂无治理引用。</p>'}</details><details open><summary>Trace · 逐步执行轨迹</summary><ol class="trace">${(result.trace || []).map(step=>`<li>${code(step)}</li>`).join('')}</ol></details></article>`;
 }
 $('query-form').addEventListener('submit',async event=>{
@@ -236,13 +267,14 @@ function historicalDetail(record,name) {
 function evaluationColumns() {
   const columns=[['l0','L0 严格复判'],['l1','开启 L1']];
   if (overview.reports.l2) columns.push(['l2','开启 L1 + L2']);
+  if (overview.reports.l3) columns.push(['l3','开启 L1 + L2 + L3']);
   return columns;
 }
 function renderEvaluation() {
   const rounds=overview.rounds, columns=evaluationColumns();
   $('benchmark-badge').textContent=`基准 v${overview.benchmark.version} · ${overview.questions.length} 题`;
   $('eval-content').className='';
-  $('eval-content').innerHTML=`<div class="round-grid">${rounds.map(round=>`<article class="card"><div class="section-heading"><h3>${esc(round.round_id)}</h3>${round.date?badge(round.date):''}</div><div class="accuracy">${percent(round.overall_accuracy)}</div><div class="progress" role="progressbar" aria-label="${esc(round.round_id)} 准确率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0,Math.min(100,Number(round.overall_accuracy)*100))}"><div class="progress-fill" style="width:${Math.max(0,Math.min(100,Number(round.overall_accuracy)*100))}%"></div></div><p class="muted">通过 ${esc(round.passed)} / ${esc(round.total)} 题</p>${round.l2_hit_rate!=null?`<p>L1 命中率 ${percent(round.l1_hit_rate)} · L2 命中率 ${percent(round.l2_hit_rate)}</p>`:''}<p>${esc(round.delta_summary)}</p><details><summary>查看本轮变化与能力边界</summary><p>${esc(round.changes_from_prev)}</p><p>${esc(round.core_summary)}</p></details></article>`).join('')}</div><div class="callout">${esc(overview.comparison_note)}${overview.missing_reports.length?`<br>缺失明细报告：${esc(overview.missing_reports.join('、'))}。下方对应结果标为未评测。`:''}</div><div class="card"><h3>7 大题型 · 各轮准确率</h3><p class="muted">绿色 ≥ 80%，黄色 ≥ 50%，红色 &lt; 50%；单元格同时保留各轮分母。</p><div class="table-wrap"><table class="matrix"><thead><tr><th>题型</th>${rounds.map(round=>`<th>${esc(round.round_id)}</th>`).join('')}</tr></thead><tbody>${overview.benchmark.categories.map(category=>`<tr><td>${esc(categoryNames[category] || category)}</td>${rounds.map(round=>{const stats=round.by_category?.[category];const tone=!stats?'':stats.accuracy>=.8?'heat-high':stats.accuracy>=.5?'heat-mid':'heat-low';return `<td class="${tone}">${stats?`${percent(stats.accuracy)}<br><small>${esc(stats.passed)} / ${esc(stats.total)}</small>`:'未评测'}</td>`;}).join('')}</tr>`).join('')}</tbody></table></div></div><div class="card"><div class="section-heading"><div><h3>逐题对比</h3><div class="muted">展开每题查看实际路由、SQL 和标准依据。</div></div><span id="question-count" class="badge"></span></div><div class="toolbar"><label>题型　<select id="category-filter"><option value="">全部分类</option>${overview.benchmark.categories.map(category=>`<option value="${esc(category)}">${esc(categoryNames[category] || category)}</option>`).join('')}</select></label><label><input id="diff-only" type="checkbox"> 只看通过判定差异（含未评测）</label></div><div class="table-wrap"><table><thead><tr><th>题号</th><th>业务问题</th><th>分类</th>${columns.map(([,name])=>`<th>${esc(name)} · 状态 / 实际执行层</th>`).join('')}<th>展开</th></tr></thead><tbody id="question-rows"></tbody></table></div></div>`;
+  $('eval-content').innerHTML=`<div class="round-grid">${rounds.map(round=>`<article class="card"><div class="section-heading"><h3>${esc(round.round_id)}</h3>${round.date?badge(round.date):''}</div><div class="accuracy">${percent(round.overall_accuracy)}</div><div class="progress" role="progressbar" aria-label="${esc(round.round_id)} 准确率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0,Math.min(100,Number(round.overall_accuracy)*100))}"><div class="progress-fill" style="width:${Math.max(0,Math.min(100,Number(round.overall_accuracy)*100))}%"></div></div><p class="muted">通过 ${esc(round.passed)} / ${esc(round.total)} 题</p>${round.l2_hit_rate!=null?`<p>L1 命中率 ${percent(round.l1_hit_rate)} · L2 命中率 ${percent(round.l2_hit_rate)}${round.l3_hit_rate!=null?` · L3 命中率 ${percent(round.l3_hit_rate)}`:''}</p>`:''}<p>${esc(round.delta_summary)}</p><details><summary>查看本轮变化与能力边界</summary><p>${esc(round.changes_from_prev)}</p><p>${esc(round.core_summary)}</p></details></article>`).join('')}</div><div class="callout">${esc(overview.comparison_note)}${overview.missing_reports.length?`<br>缺失明细报告：${esc(overview.missing_reports.join('、'))}。下方对应结果标为未评测。`:''}</div><div class="card"><h3>7 大题型 · 各轮准确率</h3><p class="muted">绿色 ≥ 80%，黄色 ≥ 50%，红色 &lt; 50%；单元格同时保留各轮分母。</p><div class="table-wrap"><table class="matrix"><thead><tr><th>题型</th>${rounds.map(round=>`<th>${esc(round.round_id)}</th>`).join('')}</tr></thead><tbody>${overview.benchmark.categories.map(category=>`<tr><td>${esc(categoryNames[category] || category)}</td>${rounds.map(round=>{const stats=round.by_category?.[category];const tone=!stats?'':stats.accuracy>=.8?'heat-high':stats.accuracy>=.5?'heat-mid':'heat-low';return `<td class="${tone}">${stats?`${percent(stats.accuracy)}<br><small>${esc(stats.passed)} / ${esc(stats.total)}</small>`:'未评测'}</td>`;}).join('')}</tr>`).join('')}</tbody></table></div></div><div class="card"><div class="section-heading"><div><h3>逐题对比</h3><div class="muted">展开每题查看实际路由、SQL 和标准依据。</div></div><span id="question-count" class="badge"></span></div><div class="toolbar"><label>题型　<select id="category-filter"><option value="">全部分类</option>${overview.benchmark.categories.map(category=>`<option value="${esc(category)}">${esc(categoryNames[category] || category)}</option>`).join('')}</select></label><label><input id="diff-only" type="checkbox"> 只看通过判定差异（含未评测）</label></div><div class="table-wrap"><table><thead><tr><th>题号</th><th>业务问题</th><th>分类</th>${columns.map(([,name])=>`<th>${esc(name)} · 状态 / 实际执行层</th>`).join('')}<th>展开</th></tr></thead><tbody id="question-rows"></tbody></table></div></div>`;
   $('category-filter').addEventListener('change',renderQuestionRows);$('diff-only').addEventListener('change',renderQuestionRows);
   $('question-rows').addEventListener('click',event=>{
     const row=event.target.closest('[data-question]');if(!row)return;
@@ -340,7 +372,7 @@ function ontologyMetadata() {
     + metadataCard('SHACL 约束', metadataTable(['规则 ID', '目标类', '类型', '业务规则', '规则详情'], rules)
       + detail('查看 SHACL Turtle', code(shacl.source)));
 }
-const metadataViews = {physical:physicalMetadata, metrics:metricMetadata, dimensions:dimensionMetadata, ontology:ontologyMetadata};
+const metadataViews = {physical:physicalMetadata, metrics:metricMetadata, dimensions:dimensionMetadata, ontology:ontologyMetadata, knowledge:()=>renderHandbook(metadata.l3_knowledge)};
 document.querySelectorAll('[data-metadata]').forEach(button=>button.addEventListener('click', ()=>{
   metadataView = button.dataset.metadata;
   document.querySelectorAll('[data-metadata]').forEach(item=>{

@@ -308,7 +308,7 @@ class TestPhase2Web(unittest.TestCase):
         self.assertEqual(data["right"]["route_layer"], pipeline_engine.L0)
         self.assertEqual(query_status, 200, query_data)
         self.assertEqual(query_data["route_layer"], pipeline_engine.L2)
-        status, _ = self.http.request("POST", "/api/lab/query", {"question": "测试", "plugins": ["hybrid_rag"]})
+        status, _ = self.http.request("POST", "/api/lab/query", {"question": "测试", "plugins": ["guardrails"]})
         self.assertEqual(status, 400)
 
     def test_overview_loads_optional_phase2_report_by_question(self):

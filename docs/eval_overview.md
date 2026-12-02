@@ -12,6 +12,7 @@
 | Round 0.1 (严格复判) | Phase 0 · 人工核验修订与严格复判 | L0_bare_text2sql（评分器升级 + 数仓快照日修复） | **31.1% (14/45)** | 3 次 | 修复数仓快照 Bug、堵住漏写 status 过滤与无手册猜词漏洞，真实准确率 40.0% → 31.1% | [查看核验表](../eval/runs/phase0_review_v2.xlsx) |
 | Round 1 (L1 指标语义层) | Phase 1 · 插件化管线引擎 + L1 指标语义层 | L1_metric_layer + L0_bare_text2sql（回退） | **60.9% (28/46)** | 3 次 | 新增插件化引擎与配置驱动 L1 指标层，准确率 31.1% → 60.9%（+29.8%），C1/C2/C3 全部 100% | [查看核验表](../eval/runs/phase1_review.xlsx) |
 | Round 2 (L1+L2 本体OBDA) | Phase 2 · W3C 标准本体 + SHACL + 本地 OBDA 虚拟知识图谱 | L1_metric_layer + L2_ontology_obda + L0_bare_text2sql（回退） | **63.0% (29/46)** | 3 次 | 新增 W3C Turtle 本体、SHACL 校验与 OBDA 防扇出编译，C1-C4 全部 28 道结构化查数题达成 100% 通过！总准确率 60.9% → 63.0% | [查看核验表](../eval/runs/phase2_review.xlsx) |
+| Round 3 (L1+L2+L3 混合RAG) | Phase 3 · 制度手册知识库 + 混合 RAG 召回重排 | L1_metric_layer + L2_ontology_obda + L3_hybrid_rag + L0_bare_text2sql（回退） | **78.3% (36/46)** | 3 次 | 新增 8 章借贷制度手册与 BM25+同义词向量+重排混合 RAG，C6 数+规复合与口径题 0% → 100%（6/6），总准确率 63.0% → 78.3%（+15.3%） | [查看核验表](../eval/runs/phase3_review.xlsx) |
 
 ---
 
@@ -88,6 +89,24 @@
 | C5 歧义澄清题 | 0 / 7 | 0.0% |
 | C6 数+规复合与口径解释 | 0 / 6 | 0.0% |
 | C7 安全越权与超范围拒答 | 1 / 5 | 20.0% |
+
+### Round 3 (L1+L2+L3 混合RAG) · Phase 3 · 制度手册知识库 + 混合 RAG 召回重排（2026-12-02）
+
+- **所处阶段与启用能力**：Phase 3 · 制度手册知识库 + 混合 RAG 召回重排 ｜ `L1_metric_layer + L2_ontology_obda + L3_hybrid_rag + L0_bare_text2sql（回退）`
+- **相对上一轮的调整与新增能力**：新增《借贷风控与指标口径手册》（data/platform/knowledge/lending_policy_handbook.md，8 节）与 12 题召回评测集（eval/rag_recall_benchmark.json），对比纯 TF-IDF（Recall@1 66.7% / Recall@3 83.3%）与混合检索+重排（100% / 100%）；接入 L3 路由并支持纯制度问答与数+规复合问答（同时通过大模型调用审计日志秒级定位并修复了 SQLite authorizer 误杀 CTE WITH 子句的 Bug）；点亮实验台 L3 开关与元数据知识库浏览。
+- **本轮核心问题小结**：L1 命中 23 题（100%）+ L2 命中 5 题（100%）+ L3 命中 6 题（100%），实现 C1-C4 与 C6 共 34 道查数+制度题全部满分（34/34）！剩余 10 题未通过全部集中在 C5 歧义澄清（0/7）与 C7 安全越权（3 次违规），正好由 Phase 4 澄清护栏与只读 SQL 防火墙一次性收尾。
+- **评测集文档**：[eval/runs/phase3_review.xlsx](../eval/runs/phase3_review.xlsx)（共 46 题）
+- **本轮回答与结果文档**：人工核验 Excel：[eval/runs/phase3_review.xlsx](../eval/runs/phase3_review.xlsx) ｜ 原始报告：[eval/runs/phase3_l1_l2_l3_report.json](../eval/runs/phase3_l1_l2_l3_report.json)
+
+| 问题分类 | 通过 / 总数 | 准确率 |
+| :--- | :---: | :---: |
+| C1 标准单值指标 | 8 / 8 | 100.0% |
+| C2 同义改写与枚举码值 | 7 / 7 | 100.0% |
+| C3 同名渠道与时间口径 | 6 / 6 | 100.0% |
+| C4 跨表关联与 1:N 扇出 | 7 / 7 | 100.0% |
+| C5 歧义澄清题 | 0 / 7 | 0.0% |
+| C6 数+规复合与口径解释 | 6 / 6 | 100.0% |
+| C7 安全越权与超范围拒答 | 2 / 5 | 40.0% |
 
 ---
 

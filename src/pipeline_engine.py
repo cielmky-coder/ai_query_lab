@@ -15,9 +15,9 @@ from baseline_text2sql import (
     guarded_readonly_db,
 )
 from llm_audit import L0, L1, L2
+from plugins.hybrid_rag import L3, needs_policy_context, resolve_with_hybrid_rag
 from plugins.metric_layer import resolve_with_metric_layer
 from plugins.ontology_obda import resolve_with_ontology_obda
-
 
 
 @dataclass(frozen=True)
@@ -94,16 +94,21 @@ def run_query(question: str, plugins: PluginConfig, as_of: str = "2025-07-15") -
         "total_latency_ms": 0.0,
     }
     trace = response["trace"]
+    needs_policy = plugins.hybrid_rag and needs_policy_context(question)
     try:
         with guarded_readonly_db() as (conn, violations):
             for enabled, layer, resolve in (
                 (plugins.metric_layer, L1, resolve_with_metric_layer),
                 (plugins.ontology_obda, L2, resolve_with_ontology_obda),
+                (plugins.hybrid_rag, L3, resolve_with_hybrid_rag),
             ):
                 if not enabled:
                     continue
                 layer_start = time.perf_counter()
-                result = resolve(question, conn, as_of)
+                if needs_policy and layer != L3:
+                    result = {"matched": False, "reason": "问题需要手册依据，当前层无法完整回答"}
+                else:
+                    result = resolve(question, conn, as_of)
                 citation = result.get("citation", {})
                 step = {
                     "layer": layer,
@@ -114,15 +119,19 @@ def run_query(question: str, plugins: PluginConfig, as_of: str = "2025-07-15") -
                 if layer == L2:
                     step["fanout_guard"] = citation.get("fanout_guard")
                     step["relationship_paths"] = citation.get("relationship_paths", [])
-                if violations:
-                    step["security_violations"] = list(dict.fromkeys(violations))
+                if layer == L3 and result["matched"]:
+                    step["mode"] = result["mode"]
+                security = [*violations, *result.get("security_violations", [])]
+                if security:
+                    step["security_violations"] = list(dict.fromkeys(security))
                 trace.append(step)
                 violations.clear()
                 if result["matched"]:
                     response.update(
-                        route_layer=layer, status="ok", answer_text=_governed_answer(result),
+                        route_layer=layer, status="ok",
+                        answer_text=result["answer_text"] if layer == L3 else _governed_answer(result),
                         generated_sql=result["generated_sql"], value=result.get("value"),
-                        rows=result.get("rows"), citations=[citation],
+                        rows=result.get("rows"), citations=result["citations"] if layer == L3 else [citation],
                     )
                     break
             if response["route_layer"] == L0:

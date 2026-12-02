@@ -144,7 +144,7 @@ class TestPhase15WebLab(unittest.TestCase):
                 self.assertIn(field, metric)
             self.assertEqual(metric['allowed_dimensions']['region']['enums']['east_china'], ['华东', '华东区'])
             self.assertEqual(metric['allowed_dimensions']['register_channel']['column'], 'u.channel')
-        self.assertEqual([slot['status'] for slot in data['plugin_slots']], ['ready', 'ready'] + ['coming_soon'] * 3)
+        self.assertEqual([slot['status'] for slot in data['plugin_slots']], ['ready'] * 3 + ['coming_soon'] * 2)
         self.assertNotIn('api_key', data['model_status'])
         self.assertNotIn('api_key_env', data['model_status'])
 
@@ -263,7 +263,7 @@ class TestPhase15WebLab(unittest.TestCase):
                  {'question': 'q', 'as_of': '2025-02-30'}, {'question': 'q', 'as_of': None},
                  {'question': 'q', 'as_of': '20250715'}, {'question': 'q', 'as_of': '2025-W01-1'}]
         plugins = [None, True, 'metric_layer', {'unknown': True}, {'metric_layer': 1},
-                   {'metric_layer': 'false'}, {'hybrid_rag': True}, ['unknown'], [{}]]
+                   {'metric_layer': 'false'}, {'guardrails': True}, ['unknown'], [{}]]
         cases.extend({'question': 'q', 'plugins': value} for value in plugins)
         with patch.object(app, 'run_query') as run:
             for case in cases:

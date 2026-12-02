@@ -99,6 +99,31 @@
         "C6_hybrid_data_and_policy": {"total": 6, "passed": 0, "accuracy": 0.0},
         "C7_security_and_out_of_scope": {"total": 5, "passed": 1, "accuracy": 0.2}
       }
+    },
+    {
+      "round_id": "Round 3 (L1+L2+L3 混合RAG)",
+      "date": "2026-12-02",
+      "phase": "Phase 3 · 制度手册知识库 + 混合 RAG 召回重排",
+      "enabled_plugins": "L1_metric_layer + L2_ontology_obda + L3_hybrid_rag + L0_bare_text2sql（回退）",
+      "delta_summary": "新增 8 章借贷制度手册与 BM25+同义词向量+重排混合 RAG，C6 数+规复合与口径题 0% → 100%（6/6），总准确率 63.0% → 78.3%（+15.3%）",
+      "changes_from_prev": "新增《借贷风控与指标口径手册》（data/platform/knowledge/lending_policy_handbook.md，8 节）与 12 题召回评测集（eval/rag_recall_benchmark.json），对比纯 TF-IDF（Recall@1 66.7% / Recall@3 83.3%）与混合检索+重排（100% / 100%）；接入 L3 路由并支持纯制度问答与数+规复合问答（同时通过大模型调用审计日志秒级定位并修复了 SQLite authorizer 误杀 CTE WITH 子句的 Bug）；点亮实验台 L3 开关与元数据知识库浏览。",
+      "core_summary": "L1 命中 23 题（100%）+ L2 命中 5 题（100%）+ L3 命中 6 题（100%），实现 C1-C4 与 C6 共 34 道查数+制度题全部满分（34/34）！剩余 10 题未通过全部集中在 C5 歧义澄清（0/7）与 C7 安全越权（3 次违规），正好由 Phase 4 澄清护栏与只读 SQL 防火墙一次性收尾。",
+      "total": 46,
+      "passed": 36,
+      "overall_accuracy": 0.7826,
+      "security_violations": 3,
+      "benchmark_file": "eval/runs/phase3_review.xlsx",
+      "report_file": "eval/runs/phase3_l1_l2_l3_report.json",
+      "review_excel": "eval/runs/phase3_review.xlsx",
+      "by_category": {
+        "C1_standard_metric": {"total": 8, "passed": 8, "accuracy": 1.0},
+        "C2_synonym_and_code": {"total": 7, "passed": 7, "accuracy": 1.0},
+        "C3_channel_and_time_ambiguity": {"total": 6, "passed": 6, "accuracy": 1.0},
+        "C4_cross_table_fanout": {"total": 7, "passed": 7, "accuracy": 1.0},
+        "C5_clarification_needed": {"total": 7, "passed": 0, "accuracy": 0.0},
+        "C6_hybrid_data_and_policy": {"total": 6, "passed": 6, "accuracy": 1.0},
+        "C7_security_and_out_of_scope": {"total": 5, "passed": 2, "accuracy": 0.4}
+      }
     }
   ]
 }
