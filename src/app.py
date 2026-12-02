@@ -19,6 +19,7 @@ from rdflib.namespace import RDF, SH
 from llm_audit import L0, LAYERS, LOG_STATUSES, load_recent_llm_logs
 from model_intent_adapter import config_status
 from pipeline_engine import PluginConfig, run_query
+from plugins.hybrid_rag import HANDBOOK_PATH, L3, knowledge_catalog
 from plugins.metric_layer import load_registry
 from plugins.ontology_obda import load_ontology_context
 from project_paths import BENCHMARK_PATH, DB_PATH, EVAL_HISTORY_PATH, EVAL_RUNS_DIR, METRIC_REGISTRY_PATH, PROJECT_ROOT, WEB_DIR
@@ -71,7 +72,7 @@ PLUGIN_SLOTS = [
      "description": "锁定指标口径、枚举与时间角色，解决同名渠道混淆和分母算错。"},
     {"id": "ontology_obda", "layer": "L2", "name": "本体 OBDA", "status": "ready",
      "description": "将业务对象与表关系映射为虚拟知识图谱，解决跨表关联与 1:N 扇出重复计算。"},
-    {"id": "hybrid_rag", "layer": "L3", "name": "混合 RAG", "status": "coming_soon",
+    {"id": "hybrid_rag", "layer": "L3", "name": "混合 RAG", "status": "ready",
      "description": "联合检索结构化数据与制度手册，解决有数字却缺业务规则依据的问题。"},
     {"id": "guardrails", "layer": "L4", "name": "护栏与防火墙", "status": "coming_soon",
      "description": "扩展权限、语义校验与风险解释；当前基础只读和敏感列拦截始终生效。"},
@@ -203,7 +204,7 @@ def lab_assets() -> dict:
     status = config_status()
     model_status = {key: status.get(key) for key in ("provider", "model", "api_key_ready", "is_mock", "configured_file")}
     return {"l0_schema": schema, "l1_metrics": _metric_catalog(load_registry()), "l2_ontology": ontology,
-            "plugin_slots": PLUGIN_SLOTS, "model_status": model_status}
+            "l3_knowledge": knowledge_catalog(), "plugin_slots": PLUGIN_SLOTS, "model_status": model_status}
 
 
 def lab_metadata() -> dict:
@@ -215,7 +216,7 @@ def lab_metadata() -> dict:
     shapes = SHAPES_PATH.read_text(encoding="utf-8")
     files = {
         "database": DB_PATH, "metric_registry": METRIC_REGISTRY_PATH, "ontology": ONTOLOGY_PATH,
-        "obda_mappings": MAPPINGS_PATH, "shacl": SHAPES_PATH,
+        "obda_mappings": MAPPINGS_PATH, "shacl": SHAPES_PATH, "knowledge_handbook": HANDBOOK_PATH,
     }
     return {
         "read_only": True,
@@ -225,6 +226,7 @@ def lab_metadata() -> dict:
         "enums": _enum_catalog(registry, ontology),
         "ontology": {**ontology, "turtle_source": ontology_assets[2], "obda_mappings": ontology_assets[1],
                      "shacl": {"rules": _shacl_rules(shapes), "source": shapes}},
+        "l3_knowledge": knowledge_catalog(),
         "files": {
             name: {"path": path.relative_to(PROJECT_ROOT).as_posix(),
                    "updated_at": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()}
@@ -237,41 +239,50 @@ def lab_eval_overview() -> dict:
     history = load_json(EVAL_HISTORY_PATH)
     benchmark = load_json(BENCHMARK_PATH)
     reports, missing = {}, []
+    route_report_files = {"l2": "phase2_l1_l2_report.json", "l3": "phase3_l1_l2_l3_report.json"}
     for key, filename in (("round0", "baseline_text2sql_report.json"),
                           ("l0", "baseline_text2sql_report_v2.json"),
                           ("l1", "phase1_metric_layer_report.json"),
-                          ("l2", "phase2_l1_l2_report.json")):
+                          *route_report_files.items()):
         path = EVAL_RUNS_DIR / filename
         reports[key] = load_json(path) if path.exists() else None
-        if reports[key] is None:
+        if reports[key] is None and key != "l3":
             missing.append(filename)
         elif key in ("round0", "l0"):
             for record in reports[key]["records"]:
                 record.setdefault("route_layer", L0)
     rounds = list(history["rounds"])
-    phase2_path = EVAL_RUNS_DIR / "phase2_l1_l2_report.json"
-    if reports["l2"] is not None:
-        report = reports["l2"]
+    for key, round_id, changes, summary, details in (
+        ("l2", "Round 2 (L1 + L2)",
+         "启用 L2 后，路由依次尝试 L1、L2、L0。",
+         "在指标层未命中时尝试本体 OBDA，支持跨表查询与扇出控制。",
+         "逐题结果保留实际路由、SQL 与本体引用。"),
+        ("l3", "Round 3 (L1 + L2 + L3)",
+         "启用 L3 后，路由依次尝试 L1、L2、L3、L0。",
+         "加入手册混合检索，为纯制度问题和数与制度复合问题提供依据。",
+         "逐题结果保留实际路由、SQL 与手册引用。"),
+    ):
+        report = reports[key]
+        if report is None:
+            continue
+        path = EVAL_RUNS_DIR / route_report_files[key]
+        hit_rates = {f"{layer}_hit_rate": report[f"{layer}_hit_rate"]
+                     for layer in ("l1", "l2", "l3") if f"{layer}_hit_rate" in report}
         for item in rounds:
-            if Path(item.get("report_file", "")).name == phase2_path.name:
-                item["l1_hit_rate"] = report.get("l1_hit_rate")
-                item["l2_hit_rate"] = report.get("l2_hit_rate")
+            if Path(item.get("report_file", "")).name == path.name:
+                item.update(hit_rates)
                 break
         else:
             rounds.append({
-                "round_id": "Round 2 (L1 + L2)",
-                "report_file": phase2_path.relative_to(PROJECT_ROOT).as_posix(),
+                "round_id": round_id,
+                "report_file": path.relative_to(PROJECT_ROOT).as_posix(),
                 "total": report["total"], "passed": report["passed"],
                 "overall_accuracy": report["overall_accuracy"], "by_category": report["by_category"],
-                "l1_hit_rate": report.get("l1_hit_rate"), "l2_hit_rate": report.get("l2_hit_rate"),
-                "delta_summary": "在指标层未命中时尝试本体 OBDA，支持跨表查询与扇出控制。",
-                "changes_from_prev": "启用 L2 后，路由依次尝试 L1、L2、L0。",
-                "core_summary": "逐题结果保留实际路由、SQL 与本体引用。",
+                **hit_rates, "delta_summary": summary, "changes_from_prev": changes, "core_summary": details,
             })
     indexes = {key: {record["id"]: record for record in (report or {}).get("records", [])}
                for key, report in reports.items()}
-    questions = [{**question, "l0": indexes["l0"].get(question["id"]),
-                  "l1": indexes["l1"].get(question["id"]), "l2": indexes["l2"].get(question["id"])}
+    questions = [{**question, **{key: indexes[key].get(question["id"]) for key in ("l0", "l1", "l2", "l3")}}
                  for question in benchmark["questions"]]
     return {"rounds": rounds, "benchmark": benchmark, "reports": reports,
             "questions": questions, "missing_reports": missing,
@@ -288,9 +299,9 @@ def parse_plugins(value) -> PluginConfig:
         raise ValueError("plugins 必须是插件名列表或开关对象。")
     if any(type(enabled) is not bool for enabled in value.values()):
         raise ValueError("插件开关必须为布尔值。")
-    ready = {slot["id"] for slot in PLUGIN_SLOTS if slot["status"] == "ready"}
+    ready = [slot["id"] for slot in PLUGIN_SLOTS if slot["status"] == "ready"]
     if any(enabled and name not in ready for name, enabled in value.items()):
-        raise ValueError("该插件尚待解锁，当前支持 metric_layer 和 ontology_obda。")
+        raise ValueError(f"该插件尚待解锁，当前支持 {'、'.join(ready)}。")
     return PluginConfig(**value)
 
 
@@ -335,10 +346,12 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/lab/llm-logs":
             params = parse_qs(parsed.query)
             layer = params.get("layer", [None])[0]
+            if layer == "L3":
+                layer = L3
             status = params.get("status", [None])[0]
             try:
                 limit = int(params.get("limit", ["100"])[0])
-                if not 0 <= limit <= sys.maxsize or layer not in (None, "L0", "L1", "L2", *LAYERS) or status not in (None, *LOG_STATUSES):
+                if not 0 <= limit <= sys.maxsize or layer not in (None, "L0", "L1", "L2", *LAYERS, L3) or status not in (None, *LOG_STATUSES):
                     raise ValueError
             except ValueError:
                 return self.send_json({"ok": False, "message": "请检查 limit、调用层级与状态筛选。"}, 400)
