@@ -19,6 +19,8 @@ from rdflib.namespace import RDF, SH
 from llm_audit import L0, LAYERS, LOG_STATUSES, load_recent_llm_logs
 from model_intent_adapter import config_status
 from pipeline_engine import PluginConfig, run_query
+from plugins.agent_orchestrator import L5_RETRY
+from plugins.guardrails import GUARDRAIL_RULES_PATH, load_guardrail_rules
 from plugins.hybrid_rag import HANDBOOK_PATH, L3, knowledge_catalog
 from plugins.metric_layer import load_registry
 from plugins.ontology_obda import load_ontology_context
@@ -74,10 +76,10 @@ PLUGIN_SLOTS = [
      "description": "将业务对象与表关系映射为虚拟知识图谱，解决跨表关联与 1:N 扇出重复计算。"},
     {"id": "hybrid_rag", "layer": "L3", "name": "混合 RAG", "status": "ready",
      "description": "联合检索结构化数据与制度手册，解决有数字却缺业务规则依据的问题。"},
-    {"id": "guardrails", "layer": "L4", "name": "护栏与防火墙", "status": "coming_soon",
-     "description": "扩展权限、语义校验与风险解释；当前基础只读和敏感列拦截始终生效。"},
-    {"id": "agent_orchestrator", "layer": "L5", "name": "Agent 编排", "status": "coming_soon",
-     "description": "拆解多步问题、选择工具并复核结果，解决单次查询难以完成的复杂任务。"},
+    {"id": "guardrails", "layer": "L4", "name": "护栏与防火墙", "status": "ready",
+     "description": "生成 SQL 前拒绝越权和超范围查询，按缺失的业务口径提出澄清选项。"},
+    {"id": "agent_orchestrator", "layer": "L5", "name": "Agent 编排", "status": "ready",
+     "description": "记录路由规划和证据链，L0 执行报错或返空时最多反思一次。"},
 ]
 
 
@@ -204,7 +206,8 @@ def lab_assets() -> dict:
     status = config_status()
     model_status = {key: status.get(key) for key in ("provider", "model", "api_key_ready", "is_mock", "configured_file")}
     return {"l0_schema": schema, "l1_metrics": _metric_catalog(load_registry()), "l2_ontology": ontology,
-            "l3_knowledge": knowledge_catalog(), "plugin_slots": PLUGIN_SLOTS, "model_status": model_status}
+            "l3_knowledge": knowledge_catalog(), "l4_guardrails": load_guardrail_rules(),
+            "plugin_slots": PLUGIN_SLOTS, "model_status": model_status}
 
 
 def lab_metadata() -> dict:
@@ -217,6 +220,7 @@ def lab_metadata() -> dict:
     files = {
         "database": DB_PATH, "metric_registry": METRIC_REGISTRY_PATH, "ontology": ONTOLOGY_PATH,
         "obda_mappings": MAPPINGS_PATH, "shacl": SHAPES_PATH, "knowledge_handbook": HANDBOOK_PATH,
+        "guardrail_rules": GUARDRAIL_RULES_PATH,
     }
     return {
         "read_only": True,
@@ -227,6 +231,7 @@ def lab_metadata() -> dict:
         "ontology": {**ontology, "turtle_source": ontology_assets[2], "obda_mappings": ontology_assets[1],
                      "shacl": {"rules": _shacl_rules(shapes), "source": shapes}},
         "l3_knowledge": knowledge_catalog(),
+        "l4_guardrails": load_guardrail_rules(),
         "files": {
             name: {"path": path.relative_to(PROJECT_ROOT).as_posix(),
                    "updated_at": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()}
@@ -239,14 +244,16 @@ def lab_eval_overview() -> dict:
     history = load_json(EVAL_HISTORY_PATH)
     benchmark = load_json(BENCHMARK_PATH)
     reports, missing = {}, []
-    route_report_files = {"l2": "phase2_l1_l2_report.json", "l3": "phase3_l1_l2_l3_report.json"}
+    route_report_files = {
+        "l2": "phase2_l1_l2_report.json", "l3": "phase3_l1_l2_l3_report.json", "l4": "phase4_full_report.json",
+    }
     for key, filename in (("round0", "baseline_text2sql_report.json"),
                           ("l0", "baseline_text2sql_report_v2.json"),
                           ("l1", "phase1_metric_layer_report.json"),
                           *route_report_files.items()):
         path = EVAL_RUNS_DIR / filename
         reports[key] = load_json(path) if path.exists() else None
-        if reports[key] is None and key != "l3":
+        if reports[key] is None and key not in ("l3", "l4"):
             missing.append(filename)
         elif key in ("round0", "l0"):
             for record in reports[key]["records"]:
@@ -261,16 +268,23 @@ def lab_eval_overview() -> dict:
          "启用 L3 后，路由依次尝试 L1、L2、L3、L0。",
          "加入手册混合检索，为纯制度问题和数与制度复合问题提供依据。",
          "逐题结果保留实际路由、SQL 与手册引用。"),
+        ("l4", "Round 4 (L1–L5)",
+         "先过 L4，再尝试 L1、L2、L3 和 L0。L5 在 L0 执行异常时最多重试一次。",
+         "新增前置拒答、业务澄清和 L0 自纠错。",
+         "逐题结果保留护栏命中、澄清选项、反思轨迹和证据链。"),
     ):
         report = reports[key]
         if report is None:
             continue
         path = EVAL_RUNS_DIR / route_report_files[key]
-        hit_rates = {f"{layer}_hit_rate": report[f"{layer}_hit_rate"]
-                     for layer in ("l1", "l2", "l3") if f"{layer}_hit_rate" in report}
+        metric_fields = ("l1_hit_rate", "l2_hit_rate", "l3_hit_rate")
+        if key == "l4":
+            metric_fields += ("l4_clarify_count", "l4_reject_count", "l5_retry_count",
+                              "clarification_f1", "security_violation_count")
+        report_metrics = {field: report[field] for field in metric_fields if field in report}
         for item in rounds:
             if Path(item.get("report_file", "")).name == path.name:
-                item.update(hit_rates)
+                item.update(report_metrics)
                 break
         else:
             rounds.append({
@@ -278,11 +292,11 @@ def lab_eval_overview() -> dict:
                 "report_file": path.relative_to(PROJECT_ROOT).as_posix(),
                 "total": report["total"], "passed": report["passed"],
                 "overall_accuracy": report["overall_accuracy"], "by_category": report["by_category"],
-                **hit_rates, "delta_summary": summary, "changes_from_prev": changes, "core_summary": details,
+                **report_metrics, "delta_summary": summary, "changes_from_prev": changes, "core_summary": details,
             })
     indexes = {key: {record["id"]: record for record in (report or {}).get("records", [])}
                for key, report in reports.items()}
-    questions = [{**question, **{key: indexes[key].get(question["id"]) for key in ("l0", "l1", "l2", "l3")}}
+    questions = [{**question, **{key: indexes[key].get(question["id"]) for key in ("l0", "l1", "l2", "l3", "l4")}}
                  for question in benchmark["questions"]]
     return {"rounds": rounds, "benchmark": benchmark, "reports": reports,
             "questions": questions, "missing_reports": missing,
@@ -346,12 +360,11 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/lab/llm-logs":
             params = parse_qs(parsed.query)
             layer = params.get("layer", [None])[0]
-            if layer == "L3":
-                layer = L3
+            layer = {"L3": L3, "L5": L5_RETRY}.get(layer, layer)
             status = params.get("status", [None])[0]
             try:
                 limit = int(params.get("limit", ["100"])[0])
-                if not 0 <= limit <= sys.maxsize or layer not in (None, "L0", "L1", "L2", *LAYERS, L3) or status not in (None, *LOG_STATUSES):
+                if not 0 <= limit <= sys.maxsize or layer not in (None, "L0", "L1", "L2", *LAYERS, L3, L5_RETRY) or status not in (None, *LOG_STATUSES):
                     raise ValueError
             except ValueError:
                 return self.send_json({"ok": False, "message": "请检查 limit、调用层级与状态筛选。"}, 400)

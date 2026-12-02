@@ -286,7 +286,7 @@ class TestPhase2Web(unittest.TestCase):
     def test_assets_expose_live_ontology_and_shacl(self):
         status, payload = self.http.request("GET", "/api/lab/assets")
         self.assertEqual(status, 200)
-        self.assertEqual(payload["plugin_slots"][1]["status"], "ready")
+        self.assertEqual([slot["status"] for slot in payload["plugin_slots"]], ["ready"] * 5)
         ontology = payload["l2_ontology"]
         self.assertEqual(len(ontology["classes"]), 4)
         self.assertTrue(ontology["validation"]["shacl"]["conforms"])
@@ -308,7 +308,7 @@ class TestPhase2Web(unittest.TestCase):
         self.assertEqual(data["right"]["route_layer"], pipeline_engine.L0)
         self.assertEqual(query_status, 200, query_data)
         self.assertEqual(query_data["route_layer"], pipeline_engine.L2)
-        status, _ = self.http.request("POST", "/api/lab/query", {"question": "测试", "plugins": ["guardrails"]})
+        status, _ = self.http.request("POST", "/api/lab/query", {"question": "测试", "plugins": ["unknown_plugin"]})
         self.assertEqual(status, 400)
 
     def test_overview_loads_optional_phase2_report_by_question(self):
@@ -322,7 +322,8 @@ class TestPhase2Web(unittest.TestCase):
             status, data = self.http.request("GET", "/api/lab/eval-overview")
         self.assertEqual(status, 200, data)
         self.assertEqual(data["reports"]["l2"]["l2_hit_rate"], 1.0)
-        self.assertEqual(data["rounds"][-1]["l2_hit_rate"], 1.0)
+        phase2_round = next(item for item in data["rounds"] if Path(item["report_file"]).name == phase2.name)
+        self.assertEqual(phase2_round["l2_hit_rate"], 1.0)
         self.assertEqual(next(item for item in data["questions"] if item["id"] == "Q24")["l2"]["route_layer"],
                          pipeline_engine.L2)
         self.assertIsNone(next(item for item in data["questions"] if item["id"] == "Q23")["l2"])

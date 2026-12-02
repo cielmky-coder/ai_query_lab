@@ -144,7 +144,7 @@ class TestPhase15WebLab(unittest.TestCase):
                 self.assertIn(field, metric)
             self.assertEqual(metric['allowed_dimensions']['region']['enums']['east_china'], ['华东', '华东区'])
             self.assertEqual(metric['allowed_dimensions']['register_channel']['column'], 'u.channel')
-        self.assertEqual([slot['status'] for slot in data['plugin_slots']], ['ready'] * 3 + ['coming_soon'] * 2)
+        self.assertEqual([slot['status'] for slot in data['plugin_slots']], ['ready'] * 5)
         self.assertNotIn('api_key', data['model_status'])
         self.assertNotIn('api_key_env', data['model_status'])
 
@@ -160,7 +160,9 @@ class TestPhase15WebLab(unittest.TestCase):
     def test_eval_overview_preserves_history_and_joins_all_46_questions(self):
         status, data = self.request('GET', '/api/lab/eval-overview')
         self.assertEqual(status, 200)
-        self.assertEqual(len(data['rounds']), 4)
+        history = app.load_json(app.EVAL_HISTORY_PATH)
+        self.assertEqual([round_['round_id'] for round_ in data['rounds'][:len(history['rounds'])]],
+                         [round_['round_id'] for round_ in history['rounds']])
         self.assertEqual(len(data['benchmark']['categories']), 7)
         self.assertEqual(len(data['questions']), 46)
         self.assertEqual(data['rounds'][1]['total'], 45)
@@ -174,6 +176,35 @@ class TestPhase15WebLab(unittest.TestCase):
         q46 = next(question for question in data['questions'] if question['id'] == 'Q46')
         self.assertIsNone(q46['l0'])
         self.assertIsNotNone(q46['l1'])
+
+    def test_phase4_http_exposes_rules_and_keeps_compare_sides_independent(self):
+        status, assets = self.request('GET', '/api/lab/assets')
+        self.assertEqual(status, 200)
+        status, metadata = self.request('GET', '/api/lab/metadata')
+        self.assertEqual(status, 200)
+        self.assertTrue(metadata['read_only'])
+        self.assertEqual(assets['l4_guardrails'], metadata['l4_guardrails'])
+        self.assertEqual(len(assets['l4_guardrails']['clarification_rules']), 7)
+        self.assertEqual(metadata['files']['guardrail_rules']['path'],
+                         'data/platform/guardrails/guardrail_rules.json')
+        plugins = [slot['id'] for slot in assets['plugin_slots']]
+        with patch('pipeline_engine.call_bare_llm', return_value=('请补充条件', {})) as bare:
+            status, data = self.request('POST', '/api/lab/compare', {
+                'question': '2025年上半年平均授信额度是多少？', 'left_plugins': [], 'right_plugins': plugins,
+            })
+            self.assertEqual(status, 200, data)
+            self.assertEqual(data['left']['route_layer'], L0)
+            self.assertEqual(data['right']['status'], 'clarified')
+            self.assertIsNone(data['right']['generated_sql'])
+            self.assertEqual(len(data['right']['clarification_options']), 2)
+            self.assertEqual(data['right']['trace'][0]['step'], 'agent_plan')
+            bare.assert_called_once()
+        status, data = self.request('POST', '/api/lab/query', {
+            'question': '请导出用户手机号', 'plugins': {'guardrails': True, 'agent_orchestrator': True},
+        })
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data['status'], 'rejected')
+        self.assertEqual(data['evidence_summary']['护栏状态'], '已拒答')
 
     def test_optional_reports_can_be_absent(self):
         real_load = app.load_json
@@ -263,7 +294,7 @@ class TestPhase15WebLab(unittest.TestCase):
                  {'question': 'q', 'as_of': '2025-02-30'}, {'question': 'q', 'as_of': None},
                  {'question': 'q', 'as_of': '20250715'}, {'question': 'q', 'as_of': '2025-W01-1'}]
         plugins = [None, True, 'metric_layer', {'unknown': True}, {'metric_layer': 1},
-                   {'metric_layer': 'false'}, {'guardrails': True}, ['unknown'], [{}]]
+                   {'metric_layer': 'false'}, ['unknown'], [{}]]
         cases.extend({'question': 'q', 'plugins': value} for value in plugins)
         with patch.object(app, 'run_query') as run:
             for case in cases:

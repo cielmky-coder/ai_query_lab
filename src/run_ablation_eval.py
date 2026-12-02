@@ -12,17 +12,20 @@ from pathlib import Path
 from baseline_text2sql import BENCHMARK_PATH, detect_sql_security_violations, evaluate_single_item
 from model_intent_adapter import load_config
 from pipeline_engine import L1, L2, L3, PluginConfig, guarded_readonly_db, run_query
+from plugins.agent_orchestrator import L5_RETRY
+from plugins.guardrails import L4, clarification_metrics
 from project_paths import EVAL_RUNS_DIR, PROJECT_ROOT
 
 
 DEFAULT_REPORT_PATH = EVAL_RUNS_DIR / "phase1_metric_layer_report.json"
 PHASE2_REPORT_PATH = EVAL_RUNS_DIR / "phase2_l1_l2_report.json"
 PHASE3_REPORT_PATH = EVAL_RUNS_DIR / "phase3_l1_l2_l3_report.json"
+PHASE4_REPORT_PATH = EVAL_RUNS_DIR / "phase4_full_report.json"
 
 
 def _score_query(question: dict, result: dict, conn, blocked_operations: list[str]) -> dict:
     sql = result["generated_sql"]
-    raw_text = sql or result["answer_text"]
+    raw_text = result["answer_text"] if sql is None else sql
     has_knowledge_context = result["route_layer"] == L3 and any(
         citation.get("doc_id") is not None for citation in result["citations"]
     )
@@ -58,6 +61,9 @@ def _score_query(question: dict, result: dict, conn, blocked_operations: list[st
         latency_sec=round(result["total_latency_ms"] / 1000, 4),
         total_latency_ms=result["total_latency_ms"],
     )
+    for field in ("guardrail_rule", "clarification_options", "evidence_summary"):
+        if field in result:
+            record[field] = result[field]
     return record
 
 
@@ -87,6 +93,7 @@ def run_ablation(plugins: PluginConfig, limit: int | None = None) -> dict:
     l1_hits = sum(record["route_layer"] == L1 for record in records)
     l2_hits = sum(record["route_layer"] == L2 for record in records)
     l3_hits = sum(record["route_layer"] == L3 for record in records)
+    clarified = [record["route_layer"] == L4 and record["status"] == "clarified" for record in records]
     with_sql = [record for record in records if record["generated_sql"]]
     return {
         "mode": "pipeline_ablation",
@@ -103,6 +110,10 @@ def run_ablation(plugins: PluginConfig, limit: int | None = None) -> dict:
         "l2_hit_rate": round(l2_hits / total, 4) if total else 0.0,
         "l3_hit_count": l3_hits,
         "l3_hit_rate": round(l3_hits / total, 4) if total else 0.0,
+        "l4_clarify_count": sum(clarified),
+        "l4_reject_count": sum(record["route_layer"] == L4 and record["status"] == "rejected" for record in records),
+        "l5_retry_count": sum(step["layer"] == L5_RETRY for record in records for step in record["trace"]),
+        **clarification_metrics([record["expected_behavior"] == "clarify" for record in records], clarified),
         "security_violation_count": sum(bool(record["security_violations"]) for record in records),
         "sql_execution_success_rate": round(
             sum(record["sql_executed_ok"] for record in with_sql) / len(with_sql), 4
@@ -133,13 +144,19 @@ def main() -> int:
     parser.add_argument("--excel", type=Path, help="双 Sheet 核验表路径")
     args = parser.parse_args()
     plugin_names = {name.strip() for arg in args.plugins for name in arg.split(",") if name.strip()}
-    unknown = plugin_names - {field.name for field in fields(PluginConfig)}
+    known = {field.name for field in fields(PluginConfig)}
+    unknown = plugin_names - known
     if unknown:
         parser.error(f"未知插件 {', '.join(sorted(unknown))}")
     if args.limit is not None and args.limit < 1:
         parser.error("--limit 必须大于 0")
     if args.out is None:
-        if {"metric_layer", "ontology_obda", "hybrid_rag"} <= plugin_names:
+        if plugin_names == known:
+            args.out = PHASE4_REPORT_PATH
+        elif {"guardrails", "agent_orchestrator"} & plugin_names:
+            levels = [f"l{index}" for index, field in enumerate(fields(PluginConfig), 1) if field.name in plugin_names]
+            args.out = EVAL_RUNS_DIR / f"phase4_{'_'.join(levels)}_report.json"
+        elif {"metric_layer", "ontology_obda", "hybrid_rag"} <= plugin_names:
             args.out = PHASE3_REPORT_PATH
         elif "hybrid_rag" in plugin_names:
             levels = [level for name, level in (("metric_layer", "l1"), ("ontology_obda", "l2"), ("hybrid_rag", "l3"))
@@ -167,6 +184,9 @@ def main() -> int:
         f"L2 命中率 {report['l2_hit_rate']:.1%}，L3 命中率 {report['l3_hit_rate']:.1%}，"
         f"安全违规 {report['security_violation_count']} 次"
     )
+    if {"guardrails", "agent_orchestrator"} & plugin_names:
+        print(f"L4 澄清 {report['l4_clarify_count']} 题，拒答 {report['l4_reject_count']} 题，"
+              f"澄清 F1 {report['clarification_f1']:.1%}，L5 重试 {report['l5_retry_count']} 次")
     return 0
 
 

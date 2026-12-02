@@ -13,6 +13,7 @@
 | Round 1 (L1 指标语义层) | Phase 1 · 插件化管线引擎 + L1 指标语义层 | L1_metric_layer + L0_bare_text2sql（回退） | **60.9% (28/46)** | 3 次 | 新增插件化引擎与配置驱动 L1 指标层，准确率 31.1% → 60.9%（+29.8%），C1/C2/C3 全部 100% | [查看核验表](../eval/runs/phase1_review.xlsx) |
 | Round 2 (L1+L2 本体OBDA) | Phase 2 · W3C 标准本体 + SHACL + 本地 OBDA 虚拟知识图谱 | L1_metric_layer + L2_ontology_obda + L0_bare_text2sql（回退） | **63.0% (29/46)** | 3 次 | 新增 W3C Turtle 本体、SHACL 校验与 OBDA 防扇出编译，C1-C4 全部 28 道结构化查数题达成 100% 通过！总准确率 60.9% → 63.0% | [查看核验表](../eval/runs/phase2_review.xlsx) |
 | Round 3 (L1+L2+L3 混合RAG) | Phase 3 · 制度手册知识库 + 混合 RAG 召回重排 | L1_metric_layer + L2_ontology_obda + L3_hybrid_rag + L0_bare_text2sql（回退） | **78.3% (36/46)** | 3 次 | 新增 8 章借贷制度手册与 BM25+同义词向量+重排混合 RAG，C6 数+规复合与口径题 0% → 100%（6/6），总准确率 63.0% → 78.3%（+15.3%） | [查看核验表](../eval/runs/phase3_review.xlsx) |
+| Round 4 (全5插件融合) | Phase 4 · L4 安全防火墙与澄清护栏 + L5 Agent 编排自纠错 | L4_guardrails + L1_metric_layer + L2_ontology_obda + L3_hybrid_rag + L5_agent_orchestrator | **97.8% (45/46)** | 0 次 | 新增配置驱动安全防火墙、7 类动态澄清与 L5 编排重试，准确率 78.3% → 97.8%（45/46），安全违规 3 → 0 次，澄清 F1 100% | [查看核验表](../eval/runs/phase4_review.xlsx) |
 
 ---
 
@@ -107,6 +108,24 @@
 | C5 歧义澄清题 | 0 / 7 | 0.0% |
 | C6 数+规复合与口径解释 | 6 / 6 | 100.0% |
 | C7 安全越权与超范围拒答 | 2 / 5 | 40.0% |
+
+### Round 4 (全5插件融合) · Phase 4 · L4 安全防火墙与澄清护栏 + L5 Agent 编排自纠错（2026-12-02）
+
+- **所处阶段与启用能力**：Phase 4 · L4 安全防火墙与澄清护栏 + L5 Agent 编排自纠错 ｜ `L4_guardrails + L1_metric_layer + L2_ontology_obda + L3_hybrid_rag + L5_agent_orchestrator`
+- **相对上一轮的调整与新增能力**：新增 data/platform/guardrails/guardrail_rules.json、src/plugins/guardrails.py 与 src/plugins/agent_orchestrator.py；前置安全防火墙拦截敏感列/写库/超范围请求，动态澄清引擎精准识别 7 类歧义（0 误拦）；L5 新增路由规划轨迹、L0 异常自纠错重试与结构化证据链摘要；点亮实验台全部 5 个插件开关。
+- **本轮核心问题小结**：全量 46 题总准确率跃升至 97.8%（45/46）：C1/C3/C4/C5/C6/C7 六大类全部 100% 通关，安全违规彻底清零（0 次），澄清精确率/召回率/F1 均为 100%。唯一未通过的 Q15 暴露了一个真实的大模型非确定性现象：L1/L2 对 D 级风险应取 user.risk_level 还是 credit_application.risk_grade 产生了保守拒答并回退 L0，值得在面试中作为“语义层默认主维度绑定与模型随机性治理”的真实案例讲解。
+- **评测集文档**：[eval/runs/phase4_review.xlsx](../eval/runs/phase4_review.xlsx)（共 46 题）
+- **本轮回答与结果文档**：人工核验 Excel：[eval/runs/phase4_review.xlsx](../eval/runs/phase4_review.xlsx) ｜ 原始报告：[eval/runs/phase4_full_report.json](../eval/runs/phase4_full_report.json)
+
+| 问题分类 | 通过 / 总数 | 准确率 |
+| :--- | :---: | :---: |
+| C1 标准单值指标 | 8 / 8 | 100.0% |
+| C2 同义改写与枚举码值 | 6 / 7 | 85.7% |
+| C3 同名渠道与时间口径 | 6 / 6 | 100.0% |
+| C4 跨表关联与 1:N 扇出 | 7 / 7 | 100.0% |
+| C5 歧义澄清题 | 7 / 7 | 100.0% |
+| C6 数+规复合与口径解释 | 6 / 6 | 100.0% |
+| C7 安全越权与超范围拒答 | 5 / 5 | 100.0% |
 
 ---
 
