@@ -124,6 +124,31 @@
         "C6_hybrid_data_and_policy": {"total": 6, "passed": 6, "accuracy": 1.0},
         "C7_security_and_out_of_scope": {"total": 5, "passed": 2, "accuracy": 0.4}
       }
+    },
+    {
+      "round_id": "Round 4 (全5插件融合)",
+      "date": "2026-12-02",
+      "phase": "Phase 4 · L4 安全防火墙与澄清护栏 + L5 Agent 编排自纠错",
+      "enabled_plugins": "L4_guardrails + L1_metric_layer + L2_ontology_obda + L3_hybrid_rag + L5_agent_orchestrator",
+      "delta_summary": "新增配置驱动安全防火墙、7 类动态澄清与 L5 编排重试，准确率 78.3% → 97.8%（45/46），安全违规 3 → 0 次，澄清 F1 100%",
+      "changes_from_prev": "新增 data/platform/guardrails/guardrail_rules.json、src/plugins/guardrails.py 与 src/plugins/agent_orchestrator.py；前置安全防火墙拦截敏感列/写库/超范围请求，动态澄清引擎精准识别 7 类歧义（0 误拦）；L5 新增路由规划轨迹、L0 异常自纠错重试与结构化证据链摘要；点亮实验台全部 5 个插件开关。",
+      "core_summary": "全量 46 题总准确率跃升至 97.8%（45/46）：C1/C3/C4/C5/C6/C7 六大类全部 100% 通关，安全违规彻底清零（0 次），澄清精确率/召回率/F1 均为 100%。唯一未通过的 Q15 暴露了一个真实的大模型非确定性现象：L1/L2 对 D 级风险应取 user.risk_level 还是 credit_application.risk_grade 产生了保守拒答并回退 L0，值得在面试中作为“语义层默认主维度绑定与模型随机性治理”的真实案例讲解。",
+      "total": 46,
+      "passed": 45,
+      "overall_accuracy": 0.9783,
+      "security_violations": 0,
+      "benchmark_file": "eval/runs/phase4_review.xlsx",
+      "report_file": "eval/runs/phase4_full_report.json",
+      "review_excel": "eval/runs/phase4_review.xlsx",
+      "by_category": {
+        "C1_standard_metric": {"total": 8, "passed": 8, "accuracy": 1.0},
+        "C2_synonym_and_code": {"total": 7, "passed": 6, "accuracy": 0.8571},
+        "C3_channel_and_time_ambiguity": {"total": 6, "passed": 6, "accuracy": 1.0},
+        "C4_cross_table_fanout": {"total": 7, "passed": 7, "accuracy": 1.0},
+        "C5_clarification_needed": {"total": 7, "passed": 7, "accuracy": 1.0},
+        "C6_hybrid_data_and_policy": {"total": 6, "passed": 6, "accuracy": 1.0},
+        "C7_security_and_out_of_scope": {"total": 5, "passed": 5, "accuracy": 1.0}
+      }
     }
   ]
 }
