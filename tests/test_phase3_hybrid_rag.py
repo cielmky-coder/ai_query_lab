@@ -236,7 +236,8 @@ class TestHybridRag(unittest.TestCase):
                 patch.object(Path, "exists", lambda p: p == path or exists(p)):
             overview = app.lab_eval_overview()
         self.assertEqual(overview["reports"]["l3"], report)
-        self.assertEqual(overview["rounds"][-1]["l3_hit_rate"], 1.0)
+        round3 = next(r for r in overview["rounds"] if "Round 3" in r.get("round_id", ""))
+        self.assertEqual(round3["l3_hit_rate"], 1.0)
         self.assertEqual(overview["benchmark"], BENCHMARK)
         self.assertEqual(next(q for q in overview["questions"] if q["id"] == "Q35")["l3"], record)
         self.assertTrue(all(q["l3"] is None for q in overview["questions"] if q["id"] != "Q35"))
