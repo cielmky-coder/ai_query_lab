@@ -12,6 +12,7 @@ from rdflib import Literal
 from rdflib.exceptions import ParserError
 from rdflib.namespace import RDFS, XSD
 
+from llm_audit import L2, call_chat_completion_audited
 from model_intent_adapter import parse_json
 from plugins.metric_layer import (
     _LOAN_TIME_ANCHOR,
@@ -19,11 +20,11 @@ from plugins.metric_layer import (
     _REGISTRATION,
     _SENSITIVE,
     _WRITE,
-    _call_metric_llm as _call_ontology_llm,
     _checked_date,
     _sql_literal,
 )
-from validate_ontology import LEND, identifier, read_ontology
+from project_paths import PROJECT_ROOT
+from validate_ontology import LEND, MAPPINGS_PATH, ONTOLOGY_PATH, identifier, read_ontology
 
 
 DEFAULT_AS_OF = "2025-07-15"
@@ -403,8 +404,8 @@ def compile_obda_sql(plan: dict, as_of: str = DEFAULT_AS_OF, context: dict | Non
         "scalar_rate" if operations[0].endswith("_rate") else "scalar_number"
     )
     citation = {
-        "source": "config/ontology/lending.ttl",
-        "mapping_source": "config/ontology/obda_mappings.json",
+        "source": ONTOLOGY_PATH.relative_to(PROJECT_ROOT).as_posix(),
+        "mapping_source": MAPPINGS_PATH.relative_to(PROJECT_ROOT).as_posix(),
         "name": f"{context['classes'][owner]['label']} · 本体查询",
         "target_class": owner,
         "ontology_classes": [owner, *sorted(compiler.classes - {owner})],
@@ -485,6 +486,11 @@ def _intent_prompt(context, as_of):
         f"关系及基数={json.dumps(relationships, ensure_ascii=False)}\n"
         f"枚举及同义词={json.dumps(context['enum_aliases'], ensure_ascii=False)}"
     )
+
+
+def _call_ontology_llm(question: str, system_prompt: str) -> str:
+    content, _ = call_chat_completion_audited(L2, question, system_prompt, question)
+    return content
 
 
 def resolve_with_ontology_obda(question: str, conn, as_of: str = DEFAULT_AS_OF, llm_caller=None) -> dict:

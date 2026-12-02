@@ -18,12 +18,13 @@ import pipeline_engine
 import run_ablation_eval
 import test_phase1_5_web_lab
 from baseline_text2sql import evaluate_single_item, open_readonly_db
+from project_paths import BENCHMARK_PATH
 from plugins import ontology_obda
 from rdflib.namespace import RDFS
 from validate_ontology import LEND, read_ontology, validate_all
 
 
-BENCHMARK = json.loads((ROOT / "results" / "benchmark_v1.json").read_text(encoding="utf-8"))
+BENCHMARK = json.loads(BENCHMARK_PATH.read_text(encoding="utf-8"))
 QUESTIONS = {item["id"]: item for item in BENCHMARK["questions"]}
 AS_OF = BENCHMARK["as_of"]
 
@@ -311,7 +312,7 @@ class TestPhase2Web(unittest.TestCase):
         self.assertEqual(status, 400)
 
     def test_overview_loads_optional_phase2_report_by_question(self):
-        phase2 = app.RESULTS_DIR / "phase2_l1_l2_report.json"
+        phase2 = app.EVAL_RUNS_DIR / "phase2_l1_l2_report.json"
         real_exists, real_load = Path.exists, app.load_json
         report = {"total": 1, "passed": 1, "overall_accuracy": 1.0, "by_category": {},
                   "l1_hit_rate": 0.0, "l2_hit_rate": 1.0,

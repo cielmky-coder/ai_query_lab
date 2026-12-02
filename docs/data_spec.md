@@ -11,7 +11,7 @@
 
 ## 表一 user 用户表
 
-文件：`data/user.csv`
+`data/business/lending.db` 中的 `user` 表。
 
 主键：`user_id`
 
@@ -29,7 +29,7 @@
 
 ## 表二 credit_application 授信申请记录表
 
-文件：`data/credit_application.csv`
+`data/business/lending.db` 中的 `credit_application` 表。
 
 主键：`credit_apply_id`
 
@@ -51,7 +51,7 @@
 
 ## 表三 loan_application 借款申请记录表
 
-文件：`data/loan_application.csv`
+`data/business/lending.db` 中的 `loan_application` 表。
 
 主键：`loan_apply_id`
 
@@ -75,7 +75,7 @@
 
 ## 表四 repayment_plan 还款计划表
 
-文件：`data/repayment_plan.csv`
+`data/business/lending.db` 中的 `repayment_plan` 表。
 
 主键：`repayment_id`
 

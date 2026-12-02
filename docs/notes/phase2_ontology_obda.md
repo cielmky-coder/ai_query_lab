@@ -2,7 +2,7 @@
 
 > 评测日期：2026-12-02  
 > 启用插件：`L1_metric_layer` + `L2_ontology_obda`（未命中回退 `L0_bare_text2sql`）  
-> 核验文档：`results/phase2_review.xlsx` ｜ 总览：`docs/eval_overview.md`
+> 核验文档：`eval/runs/phase2_review.xlsx` ｜ 总览：`docs/eval_overview.md`
 
 ## 1. 消融对比结果（L0 → L1 → L1+L2）
 
@@ -23,11 +23,11 @@
 
 ## 2. 本阶段落地的 4 个课程核心技术（全本地零 AWS）
 
-1. **W3C 标准本体（`config/ontology/lending.ttl`，309 条三元组）**：
+1. **W3C 标准本体（`data/platform/ontology/lending.ttl`，309 条三元组）**：
    - 4 个 `owl:Class` 对齐到 `schema.org`（Grounding），声明类间互斥（`owl:disjointWith`），用 `owl:ObjectProperty` 显式标注 1:N 关系方向，用 `owl:DatatypeProperty` 标明三层 `channel` 语义、时间角色、大小写敏感枚举与敏感列 `phone_masked`。
-2. **SHACL 封闭世界校验（`config/ontology/lending_shapes.ttl` + `src/validate_ontology.py`）**：
+2. **SHACL 封闭世界校验（`data/platform/ontology/lending_shapes.ttl` + `src/validate_ontology.py`）**：
    - 对实库 48,135 行记录执行 24 项业务与数据质量规则检查，**0 违例**。
-3. **虚拟知识图谱 OBDA（`config/ontology/obda_mappings.json` + `src/plugins/ontology_obda.py`）**：
+3. **虚拟知识图谱 OBDA（`data/platform/ontology/obda_mappings.json` + `src/plugins/ontology_obda.py`）**：
    - **数据留在 SQLite 不搬家**，LLM 只面向干净的业务概念提查询计划，本地 OBDA 编译器确定性翻译为标准 ANSI SQL。
 4. **1:N 扇出自动改写（Fan-out Guard）**：
    - 当聚合目标在 1 端（如 `CreditApplication.approved_amount`）、筛选条件在 N 端（如“存在借款记录 `LoanApplication`”）时，OBDA 自动编译为 `EXISTS (SELECT 1 FROM ...)` 半连接，并在 `trace` 中显式记录 `rewritten_to_exists`，彻底杜绝静默膨胀。

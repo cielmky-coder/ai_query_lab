@@ -2,8 +2,5 @@ __pycache__/
 *.pyc
 .DS_Store
 .env
-config/model_provider.json
-
-data/*.db
-
-
+data/platform/model_provider.json
+logs/llm_calls/*.jsonl

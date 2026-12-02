@@ -2,7 +2,7 @@
 
 > 评测日期：2026-12-02  
 > 评测模型：`deepseek-flash`（仅提供 4 张表 SQLite DDL，无指标卡、无本体、无枚举字典、无 RAG、无护栏）  
-> 原始报告：`results/baseline_text2sql_report.json`
+> 原始报告：`eval/runs/baseline_text2sql_report.json`
 
 ## 1. 核心数据结论（可直接用于简历与面试）
 

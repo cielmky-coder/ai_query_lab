@@ -286,6 +286,7 @@ class TestAblation(unittest.TestCase):
                 self.assertEqual(benchmark_sheet.title, f"评测基准集_{count}题")
                 self.assertEqual(benchmark_sheet.max_row, count + 1)
                 self.assertEqual(result_sheet.title, "消融评测结果")
+                self.assertEqual(result_sheet["O1"].value, "实际执行层")
                 self.assertEqual(result_sheet["O2"].value, L1)
                 self.assertEqual(result_sheet["P2"].value, "8000")
             finally:

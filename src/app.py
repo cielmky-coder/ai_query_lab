@@ -3,30 +3,28 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+import sys
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import fields
-from datetime import date
+from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from project_paths import CONFIG_DIR, DATA_DIR, RESULTS_DIR, WEB_DIR
+from rdflib import BNode, Graph, URIRef
+from rdflib.namespace import RDF, SH
+
+from llm_audit import L0, LAYERS, LOG_STATUSES, load_recent_llm_logs
+from model_intent_adapter import config_status
 from pipeline_engine import PluginConfig, run_query
+from plugins.metric_layer import load_registry
 from plugins.ontology_obda import load_ontology_context
-from run_intent_pipeline import build_rule_intent, execute_intent
-from query_semantic_layer import neighbors, search as search_semantic_layer
-from query_vector_store import retrieve as retrieve_vector_store
-from agent_workflow import run_workflow
-from model_intent_adapter import config_status, run_model_intent
-from validate_ontology import SHAPES_PATH, read_ontology, validate_all
+from project_paths import BENCHMARK_PATH, DB_PATH, EVAL_HISTORY_PATH, EVAL_RUNS_DIR, METRIC_REGISTRY_PATH, PROJECT_ROOT, WEB_DIR
+from validate_ontology import LEND, MAPPINGS_PATH, ONTOLOGY_PATH, SHAPES_PATH, local_name, read_ontology, validate_all
 
 
-CATALOG_PATH = CONFIG_DIR / "metric_cards.json"
-REPORT_PATH = RESULTS_DIR / "evaluation_report.json"
-MODEL_REPORT_PATH = RESULTS_DIR / "model_evaluation_report.json"
-GRAPH_PATH = CONFIG_DIR / "metadata_graph.json"
 MAX_BODY_BYTES = 65536
 SENSITIVE_PLACEHOLDER = "[敏感列-防火墙受控]"
 TABLE_NAMES = {
@@ -64,7 +62,9 @@ COLUMN_COMMENTS = {
 DIMENSION_NAMES = {
     "region": "用户大区", "city_level": "城市等级", "register_channel": "用户注册渠道",
     "risk_level": "注册风险分层", "product_type": "产品类型", "channel": "当前动作渠道",
-    "action_channel": "当前动作渠道", "credit_channel": "授信动作渠道", "risk_grade": "授信风险等级",
+    "action_channel": "借贷动作渠道", "credit_channel": "授信动作渠道", "risk_grade": "授信风险等级",
+    "loan_channel": "借款动作渠道", "risk": "风险等级", "gender": "性别", "credit_status": "授信状态",
+    "loan_status": "借款状态", "repayment_status": "还款状态", "term_months": "借款期限（月）",
 }
 PLUGIN_SLOTS = [
     {"id": "metric_layer", "layer": "L1", "name": "指标语义层", "status": "ready",
@@ -84,76 +84,183 @@ def load_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def lab_assets() -> dict:
+def _physical_schema(conn: sqlite3.Connection, *, include_samples: bool = False) -> dict:
     tables, relations = [], []
-    # 仅选择非敏感字段，用字面占位符替代敏感列；不把手机号读入 Python。
-    with closing(sqlite3.connect((DATA_DIR / "lending.db").as_uri() + "?mode=ro", uri=True)) as conn:
-        conn.row_factory = sqlite3.Row
-        for table, name in TABLE_NAMES.items():
-            columns = []
-            for column in conn.execute(f'PRAGMA table_info("{table}")'):
-                comment = COLUMN_COMMENTS.get(column["name"], "业务字段")
-                if column["name"] == "channel":
-                    comment = {"user": "用户注册渠道：organic 自然流量、app 应用、partner 合作方、telemarketing 电销",
-                               "credit_application": "授信动作渠道：app 应用、h5 网页、mini_program 小程序、partner_api 合作方接口",
-                               "loan_application": "借款动作渠道：app 应用、h5 网页、mini_program 小程序、partner_api 合作方接口"}[table]
-                columns.append({"name": column["name"], "type": column["type"], "comment": comment,
-                                "sensitive": column["name"] == "phone_masked", "primary_key": bool(column["pk"])})
+    conn.row_factory = sqlite3.Row
+    for table, name in TABLE_NAMES.items():
+        columns = []
+        for column in conn.execute(f'PRAGMA table_info("{table}")'):
+            comment = COLUMN_COMMENTS.get(column["name"], "业务字段")
+            if column["name"] == "channel":
+                comment = {"user": "用户注册渠道：organic 自然流量、app 应用、partner 合作方、telemarketing 电销",
+                           "credit_application": "授信动作渠道：app 应用、h5 网页、mini_program 小程序、partner_api 合作方接口",
+                           "loan_application": "借款动作渠道：app 应用、h5 网页、mini_program 小程序、partner_api 合作方接口"}[table]
+            columns.append({"name": column["name"], "type": column["type"], "comment": comment,
+                            "sensitive": column["name"] == "phone_masked", "primary_key": bool(column["pk"]),
+                            "nullable": not bool(column["notnull"] or column["pk"]), "default": column["dflt_value"]})
+        ddl = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
+        item = {"table_name": table, "name": name, "ddl": ddl,
+                "row_count": conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0],
+                "columns": columns}
+        if include_samples:
+            # 敏感字段使用占位符，SQLite 查询本身不读取字段值。
             projection = ", ".join("? AS phone_masked" if c["sensitive"] else f'"{c["name"]}"' for c in columns)
             params = [SENSITIVE_PLACEHOLDER] if any(c["sensitive"] for c in columns) else []
-            samples = [dict(row) for row in conn.execute(f'SELECT {projection} FROM "{table}" ORDER BY rowid LIMIT 5', params)]
-            ddl = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
-            tables.append({"table_name": table, "name": name, "ddl": ddl,
-                           "row_count": conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0],
-                           "columns": columns, "sample_rows": samples})
-            for fk in conn.execute(f'PRAGMA foreign_key_list("{table}")'):
-                relations.append({"from_table": fk["table"], "from_column": fk["to"],
-                                  "to_table": table, "to_column": fk["from"], "cardinality": "1:N"})
+            rows = conn.execute(f'SELECT {projection} FROM "{table}" ORDER BY rowid LIMIT 5', params)
+            item["sample_rows"] = [dict(row) for row in rows]
+        tables.append(item)
+        for fk in conn.execute(f'PRAGMA foreign_key_list("{table}")'):
+            relations.append({"from_table": fk["table"], "from_column": fk["to"],
+                              "to_table": table, "to_column": fk["from"], "cardinality": "1:N"})
+    return {"tables": tables, "relations": relations}
+
+
+def _metric_catalog(registry: dict) -> list[dict]:
+    return [
+        {**metric, "allowed_dimensions": {
+            key: {"column": column, "name": DIMENSION_NAMES.get(key, key),
+                  "enums": registry["enums"].get(registry["dimension_enums"].get(key, key), {})}
+            for key, column in metric["allowed_dimensions"].items()
+        }}
+        for metric in registry["metrics"]
+    ]
+
+
+def _dimension_catalog(registry: dict, ontology: dict) -> dict:
+    dimensions = {}
+    for metric in registry["metrics"]:
+        for name, column in metric["allowed_dimensions"].items():
+            entry = dimensions.setdefault(name, {"name": DIMENSION_NAMES.get(name, name),
+                                                 "enum": registry["dimension_enums"].get(name, name),
+                                                 "metric_columns": {}, "ontology_fields": []})
+            entry["metric_columns"][metric["metric_id"]] = column
+    for class_name, item in ontology["classes"].items():
+        for name, attribute in item["attributes"].items():
+            if "enum" not in attribute:
+                continue
+            entry = dimensions.setdefault(name, {"name": DIMENSION_NAMES.get(name, attribute["label"]),
+                                                 "enum": attribute["enum"], "metric_columns": {}, "ontology_fields": []})
+            entry["ontology_fields"].append(f"{class_name}.{name}")
+    return dict(sorted(dimensions.items()))
+
+
+def _enum_catalog(registry: dict, ontology: dict) -> dict:
+    enums = {}
+    for dictionary in (registry["enums"], ontology["enum_aliases"]):
+        for name, values in dictionary.items():
+            entry = enums.setdefault(name, {"name": DIMENSION_NAMES.get(name, name), "values": {}})
+            for value, aliases in values.items():
+                labels = entry["values"].setdefault(value, [])
+                labels[:] = list(dict.fromkeys([*labels, *aliases]))
+    return dict(sorted(enums.items()))
+
+
+def _shacl_rules(source: str) -> list[dict]:
+    shapes = Graph().parse(data=source, format="turtle")
+
+    def describe(term):
+        if term == RDF.nil or (term, RDF.first, None) in shapes:
+            return [describe(value) for value in shapes.items(term)]
+        if isinstance(term, BNode):
+            return constraints(term)
+        if isinstance(term, URIRef):
+            return shapes.namespace_manager.normalizeUri(term)
+        return str(term)
+
+    def constraints(node, *, only=None) -> dict:
+        return {shapes.namespace_manager.normalizeUri(predicate): describe(value)
+                for predicate, value in shapes.predicate_objects(node)
+                if predicate not in (RDF.type, SH.message) and (only is None or predicate == only)}
+
+    rules = []
+    for shape in sorted(shapes.subjects(RDF.type, SH.NodeShape)):
+        target = local_name(shapes.value(shape, SH.targetClass))
+        rules_by_type = [
+            (node, kind, None)
+            for predicate, kind in ((SH.property, "property"), (SH.sparql, "sparql"))
+            for node in sorted(shapes.objects(shape, predicate))
+        ]
+        if (shape, SH["or"], None) in shapes:
+            rules_by_type.append((shape, "node", SH["or"]))
+        for node, kind, only in rules_by_type:
+            rules.append({"id": local_name(node), "target_class": target, "kind": kind,
+                          "message": str(shapes.value(node, SH.message) or ""),
+                          "constraints": constraints(node, only=only)})
+    return rules
+
+
+def lab_assets() -> dict:
+    with closing(sqlite3.connect(DB_PATH.as_uri() + "?mode=ro", uri=True)) as conn:
+        schema = _physical_schema(conn, include_samples=True)
         ontology_assets = read_ontology()
-        shapes_turtle = SHAPES_PATH.read_text(encoding="utf-8")
+        shapes = SHAPES_PATH.read_text(encoding="utf-8")
         ontology = {
             **load_ontology_context(assets=ontology_assets),
             "turtle_source": ontology_assets[2],
-            "shapes_source": shapes_turtle,
-            "validation": validate_all(conn, assets=ontology_assets, shapes_source=shapes_turtle),
+            "shapes_source": shapes,
+            "validation": validate_all(conn, assets=ontology_assets, shapes_source=shapes),
         }
-    registry = load_json(CONFIG_DIR / "metric_registry.json")
-    metrics = []
-    for metric in registry["metrics"]:
-        item = dict(metric)
-        item["allowed_dimensions"] = {
-            key: {"column": column, "name": DIMENSION_NAMES.get(key, key),
-                  "enums": registry["enums"].get(registry.get("dimension_enums", {}).get(key, key), {})}
-            for key, column in metric["allowed_dimensions"].items()
-        }
-        metrics.append(item)
     status = config_status()
-    # 白名单输出就绪状态；不返回配置文件、环境变量内容或 API Key。
     model_status = {key: status.get(key) for key in ("provider", "model", "api_key_ready", "is_mock", "configured_file")}
-    return {"l0_schema": {"tables": tables, "relations": relations}, "l1_metrics": metrics, "l2_ontology": ontology,
+    return {"l0_schema": schema, "l1_metrics": _metric_catalog(load_registry()), "l2_ontology": ontology,
             "plugin_slots": PLUGIN_SLOTS, "model_status": model_status}
 
 
+def lab_metadata() -> dict:
+    with closing(sqlite3.connect(DB_PATH.as_uri() + "?mode=ro", uri=True)) as conn:
+        schema = _physical_schema(conn)
+    registry = load_registry()
+    ontology_assets = read_ontology()
+    ontology = load_ontology_context(assets=ontology_assets)
+    shapes = SHAPES_PATH.read_text(encoding="utf-8")
+    files = {
+        "database": DB_PATH, "metric_registry": METRIC_REGISTRY_PATH, "ontology": ONTOLOGY_PATH,
+        "obda_mappings": MAPPINGS_PATH, "shacl": SHAPES_PATH,
+    }
+    return {
+        "read_only": True,
+        "physical_schema": schema,
+        "metrics": _metric_catalog(registry),
+        "dimensions": _dimension_catalog(registry, ontology),
+        "enums": _enum_catalog(registry, ontology),
+        "ontology": {**ontology, "turtle_source": ontology_assets[2], "obda_mappings": ontology_assets[1],
+                     "shacl": {"rules": _shacl_rules(shapes), "source": shapes}},
+        "files": {
+            name: {"path": path.relative_to(PROJECT_ROOT).as_posix(),
+                   "updated_at": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()}
+            for name, path in files.items()
+        },
+    }
+
+
 def lab_eval_overview() -> dict:
-    history = load_json(RESULTS_DIR / "eval_history.json")
-    benchmark = load_json(RESULTS_DIR / "benchmark_v1.json")
+    history = load_json(EVAL_HISTORY_PATH)
+    benchmark = load_json(BENCHMARK_PATH)
     reports, missing = {}, []
     for key, filename in (("round0", "baseline_text2sql_report.json"),
                           ("l0", "baseline_text2sql_report_v2.json"),
-                          ("l1", "phase1_metric_layer_report.json")):
-        path = RESULTS_DIR / filename
+                          ("l1", "phase1_metric_layer_report.json"),
+                          ("l2", "phase2_l1_l2_report.json")):
+        path = EVAL_RUNS_DIR / filename
         reports[key] = load_json(path) if path.exists() else None
         if reports[key] is None:
             missing.append(filename)
-    phase2_path = RESULTS_DIR / "phase2_l1_l2_report.json"
-    reports["l2"] = load_json(phase2_path) if phase2_path.exists() else None
+        elif key in ("round0", "l0"):
+            for record in reports[key]["records"]:
+                record.setdefault("route_layer", L0)
     rounds = list(history["rounds"])
+    phase2_path = EVAL_RUNS_DIR / "phase2_l1_l2_report.json"
     if reports["l2"] is not None:
         report = reports["l2"]
-        if not any(Path(item.get("report_file", "")).name == phase2_path.name for item in rounds):
+        for item in rounds:
+            if Path(item.get("report_file", "")).name == phase2_path.name:
+                item["l1_hit_rate"] = report.get("l1_hit_rate")
+                item["l2_hit_rate"] = report.get("l2_hit_rate")
+                break
+        else:
             rounds.append({
                 "round_id": "Round 2 (L1 + L2)",
-                "report_file": str(phase2_path.relative_to(RESULTS_DIR.parent)),
+                "report_file": phase2_path.relative_to(PROJECT_ROOT).as_posix(),
                 "total": report["total"], "passed": report["passed"],
                 "overall_accuracy": report["overall_accuracy"], "by_category": report["by_category"],
                 "l1_hit_rate": report.get("l1_hit_rate"), "l2_hit_rate": report.get("l2_hit_rate"),
@@ -202,116 +309,43 @@ def validate_lab_question(payload: dict) -> tuple[str, str]:
     return question.strip(), as_of
 
 
-def get_catalog_item(metric_id: str):
-    return next((item for item in load_json(CATALOG_PATH) if item["metric_id"] == metric_id), None)
-
-
-def warnings_for(question: str, start: str, end: str, metric_id: str) -> list[str]:
-    warnings = []
-    if metric_id == "avg_approved_amount" and "户均" in question:
-        warnings.append("“户均”通常是用户粒度，当前指标按授信申请记录计算。")
-    if metric_id == "repayment_completion_rate" and any(word in question for word in ["按时", "履约"]):
-        warnings.append("“按时结清率”与“还款完成率”不完全相同，当前指标只判断是否为 paid。")
-    if metric_id == "overdue_rate" and "客户" in question:
-        warnings.append("“客户占比”是用户粒度，当前逾期率按还款计划期数计算。")
-    if end < "2025-01-01" or start > "2025-06-30":
-        warnings.append("问题时间超出当前模拟数据范围，结果可能为 0；这是数据边界提示。")
-    return warnings
-
-
-def ask(question: str, as_of: str = "2025-07-15") -> dict:
-    cards = load_json(CATALOG_PATH)
-    card_map = {item["metric_id"]: item for item in cards}
-    retrieval = retrieve_vector_store(question)
-    intent = build_rule_intent(question, as_of)
-    pipeline_result = execute_intent(intent, card_map)
-    if not pipeline_result["ok"] and pipeline_result["stage"] == "clarification":
-        return {
-            "ok": False,
-            "stage": "clarification",
-            "error": pipeline_result["message"],
-            "intent": pipeline_result["intent"],
-            "retrieved_knowledge": retrieval["matches"][:3],
-        }
-    if not pipeline_result["ok"]:
-        return {"ok": False, "error": pipeline_result.get("message") or "问题暂时无法执行。", "stage": pipeline_result.get("stage")}
-    intent = pipeline_result["intent"]
-    value = pipeline_result["result"]
-    definition = pipeline_result["metric_card"]
-    metric_id = intent["metric_id"]
-    start, end = intent["start"], intent["end"]
-    return {
-        "ok": True,
-        "question": question,
-        "metric_id": metric_id,
-        "metric_name": value["name"],
-        "start": start,
-        "end": end,
-        "as_of": as_of,
-        "value": value["value"],
-        "unit": value["unit"],
-        "definition": definition,
-        "warnings": warnings_for(question, start, end, metric_id),
-        "filters": intent.get("filters", []),
-        "retrieved_knowledge": retrieval["matches"][:3],
-        "trace": [
-            "检索本地 RAG 知识片段",
-            "检查指标语义层的统计对象、时间角色和可用维度",
-            f"识别指标：{value['name']}",
-            f"解析时间：{start} 至 {end}",
-            f"解析筛选条件：{len(intent.get('filters', []))} 个",
-            "根据语义层澄清规则检查是否存在粒度歧义",
-            "加载指标卡中的统计粒度和口径",
-            "调用本地 SQLite 固定查询",
-            "返回结果并检查口径风险",
-        ],
-    }
-
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         return
 
     def send_json(self, payload, status=200):
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8", errors="backslashreplace")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        if parsed.path in ("/api/lab/assets", "/api/lab/eval-overview"):
+        readers = {"/api/lab/assets": lab_assets, "/api/lab/eval-overview": lab_eval_overview,
+                   "/api/lab/metadata": lab_metadata, "/api/model-status": config_status}
+        if parsed.path in readers:
             try:
-                return self.send_json(lab_assets() if parsed.path.endswith("/assets") else lab_eval_overview())
+                return self.send_json(readers[parsed.path]())
             except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, SyntaxError):
-                return self.send_json({"ok": False, "message": "本地资产或评测文件读取失败，请检查文件完整性。"}, 500)
-        if parsed.path == "/api/catalog":
-            return self.send_json(load_json(CATALOG_PATH))
-        if parsed.path == "/api/evaluation":
-            return self.send_json(load_json(REPORT_PATH))
-        if parsed.path == "/api/model-evaluation":
-            return self.send_json(load_json(MODEL_REPORT_PATH))
-        if parsed.path == "/api/model-status":
-            return self.send_json(config_status())
-        if parsed.path == "/api/semantic":
+                return self.send_json({"ok": False, "message": "本地文件读取失败，请检查文件完整性。"}, 500)
+        if parsed.path == "/api/lab/llm-logs":
             params = parse_qs(parsed.query)
-            query = params.get("query", [""])[0]
-            graph = load_json(GRAPH_PATH)
-            matches = search_semantic_layer(query) if query.strip() else []
-            for item in matches:
-                item["relations"] = neighbors(item["node"]["id"])
-            return self.send_json({"query": query, "node_count": len(graph["nodes"]), "edge_count": len(graph["edges"]), "matches": matches})
-        if parsed.path == "/api/rag":
-            params = parse_qs(parsed.query)
-            query = params.get("query", [""])[0]
-            return self.send_json(retrieve_vector_store(query) if query.strip() else {"query": query, "matches": []})
-        if parsed.path == "/api/ask":
-            params = parse_qs(parsed.query)
-            question = params.get("question", [""])[0]
-            as_of = params.get("as_of", ["2025-07-15"])[0]
-            return self.send_json(ask(question, as_of))
+            layer = params.get("layer", [None])[0]
+            status = params.get("status", [None])[0]
+            try:
+                limit = int(params.get("limit", ["100"])[0])
+                if not 0 <= limit <= sys.maxsize or layer not in (None, "L0", "L1", "L2", *LAYERS) or status not in (None, *LOG_STATUSES):
+                    raise ValueError
+            except ValueError:
+                return self.send_json({"ok": False, "message": "请检查 limit、调用层级与状态筛选。"}, 400)
+            try:
+                return self.send_json({"logs": load_recent_llm_logs(limit, layer, status)})
+            except OSError:
+                return self.send_json({"ok": False, "message": "本地审计日志读取失败。"}, 500)
         if parsed.path in ["/", "/index.html"]:
             content = (WEB_DIR / "index.html").read_bytes()
             self.send_response(200)
@@ -324,7 +358,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        if path not in ["/api/workflow", "/api/model-intent", "/api/lab/query", "/api/lab/compare"]:
+        if path not in ("/api/lab/query", "/api/lab/compare"):
             return self.send_error(404)
         try:
             if self.headers.get("Transfer-Encoding"):
@@ -332,35 +366,33 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if length < 1 or length > MAX_BODY_BYTES:
                 raise ValueError("请求内容长度不合适。")
+
             def reject_constant(_value):
                 raise ValueError("请求包含非法 JSON 数值。")
+
             payload = json.loads(self.rfile.read(length).decode("utf-8"), parse_constant=reject_constant)
             if not isinstance(payload, dict):
                 raise ValueError("请求必须是 JSON 对象。")
-            if path.startswith("/api/lab/"):
-                question, as_of = validate_lab_question(payload)
-                if path.endswith("/query"):
-                    plugins = parse_plugins(payload.get("plugins", {}))
-                else:
-                    left_plugins = parse_plugins(payload.get("left_plugins", {}))
-                    right_plugins = parse_plugins(payload.get("right_plugins", {"metric_layer": True}))
-                try:
-                    if path.endswith("/query"):
-                        result = run_query(question, plugins, as_of)
-                    else:
-                        with ThreadPoolExecutor(max_workers=2) as pool:
-                            left = pool.submit(run_query, question, left_plugins, as_of)
-                            right = pool.submit(run_query, question, right_plugins, as_of)
-                            result = {"question": question, "left": left.result(), "right": right.result()}
-                    return self.send_json(result)
-                except Exception:
-                    # 模型/网络异常细节可能含凭据，HTTP 响应只提供固定错误信息。
-                    return self.send_json({"ok": False, "message": "问数执行失败，请检查本地模型配置与服务状态。"}, 500)
-            if path == "/api/model-intent":
-                return self.send_json(run_model_intent(payload.get("question", ""), payload.get("as_of", "2025-07-15")))
-            return self.send_json(run_workflow(payload.get("question", ""), payload.get("intent")))
+            question, as_of = validate_lab_question(payload)
+            if path.endswith("/query"):
+                plugins = parse_plugins(payload.get("plugins", {}))
+            else:
+                left_plugins = parse_plugins(payload.get("left_plugins", {}))
+                right_plugins = parse_plugins(payload.get("right_plugins", {"metric_layer": True}))
         except (ValueError, UnicodeDecodeError, RecursionError):
             return self.send_json({"ok": False, "stage": "input", "message": "请求无效：请检查 JSON、请求长度、非空 question、插件开关及日期。", "steps": []}, 400)
+
+        try:
+            if path.endswith("/query"):
+                result = run_query(question, plugins, as_of)
+            else:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    left = pool.submit(run_query, question, left_plugins, as_of)
+                    right = pool.submit(run_query, question, right_plugins, as_of)
+                    result = {"question": question, "left": left.result(), "right": right.result()}
+            return self.send_json(result)
+        except Exception:
+            return self.send_json({"ok": False, "message": "问数执行失败，请检查本地模型配置与服务状态。"}, 500)
 
 
 def main(argv=None):

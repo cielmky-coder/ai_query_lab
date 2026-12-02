@@ -7,11 +7,12 @@
 - 每个关键设计决策都必须能用业务语言解释；重要阶段收尾时，整理简明学习笔记并提出 2–3 个面试式追问。
 
 ## 技术栈与核心目录
-- Python 3 + SQLite（`data/lending.db`）+ 本地实验台（`src/app.py`、`src/web/index.html`）。
-- `config/`：指标卡、本体、语义层、元数据图、意图协议与模型配置。
-- `data/`：4 张模拟借贷业务表（`user`、`credit_application`、`loan_application`、`repayment_plan`）、SQLite 库与本地向量库。
-- `src/`：建库、语义层、RAG、意图流水线、工具编排、评测与 Web 服务。
-- `results/`：固定评测题集与评测报告；`docs/`：数据口径、路线图与学习笔记。
+- Python 3 + SQLite 与本地实验台（`src/app.py`、`src/web/index.html`）。
+- `data/business/lending.db`：4 张模拟借贷表（`user`、`credit_application`、`loan_application`、`repayment_plan`）。
+- `data/platform/`：指标注册表、本体、OBDA 映射、SHACL 约束与模型配置。`knowledge/` 预留给 Phase 3。
+- `src/`：指标语义层、OBDA、问数管线、审计、评测与 Web 服务。
+- `eval/`：固定评测基准和历史索引。`eval/runs/` 存放报告与核验表。
+- `logs/llm_calls/`：仅保留在本地的模型调用记录。`docs/` 存放数据口径、路线图与学习笔记。
 
 ## 业务与安全红线
 - **确定性闸门**：模型负责意图理解、查询生成与解释，绝不凭空编造数字，绝不绕过本地校验/SQL 防火墙直接执行未受控 SQL。
@@ -19,6 +20,8 @@
 - **评测诚信**：不得为迁就规则或模型而篡改评测题集；失败用例必须如实记录原因。
 
 ## 常用验证命令
-- 指标卡与语义层校验：`python3 src/validate_metric_cards.py`、`python3 src/validate_semantic_layer.py`
-- 规则与模型评测：`python3 src/evaluate_question_set.py`、`python3 src/evaluate_model_intents.py`
-- 启动本地实验台：`python3 src/app.py`
+- 本体与数据库校验用 `python3 src/validate_ontology.py`。
+- 基准校验用 `python3 src/baseline_text2sql.py --verify-ground-truth`。
+- 评测总览更新用 `python3 tools/update_eval_overview.py`。
+- 单元测试用 `python3 -m unittest discover -s tests -v`。
+- 启动本地实验台用 `python3 src/app.py`。

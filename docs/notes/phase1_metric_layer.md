@@ -2,7 +2,7 @@
 
 > 评测日期：2026-12-02  
 > 启用插件：`L1_metric_layer`（未命中回退 `L0_bare_text2sql`）  
-> 核验文档：`results/phase1_review.xlsx` ｜ 总览：`docs/eval_overview.md`
+> 核验文档：`eval/runs/phase1_review.xlsx` ｜ 总览：`docs/eval_overview.md`
 
 ## 1. 消融对比结果（L0 vs. L1）
 
@@ -25,7 +25,7 @@
 
 核心是**神经符号分工（Neuro-Symbolic）**：
 - **大模型（灵活）**：只负责“听懂业务黑话”（如“下款总额”→ `disbursed_amount`、“华东区”→ `east_china`、“app 注册用户”→ `register_channel=app`），输出极简的结构化 JSON 意图，**绝不手写 SQL**。
-- **确定性编译器（可靠）**：把 `loan_status='disbursed'`、`credit_status IN ('approved','rejected')`、`due_date < '2025-07-15' AND paid_date <= '2025-07-15'` 以及 `la.channel` vs `u.channel` 的表列映射全部锁死在 [metric_registry.json](file:///Users/xgz/Desktop/BIN%20code%20space/ai_query_lab/config/metric_registry.json) 里，由本地代码确定性编译出标准 ANSI SQL。
+- **确定性编译器（可靠）**：把 `loan_status='disbursed'`、`credit_status IN ('approved','rejected')`、`due_date < '2025-07-15' AND paid_date <= '2025-07-15'` 以及 `la.channel` vs `u.channel` 的表列映射全部锁死在 [metric_registry.json](../../data/platform/metrics/metric_registry.json) 里，由本地代码确定性编译出标准 ANSI SQL。
 
 ---
 

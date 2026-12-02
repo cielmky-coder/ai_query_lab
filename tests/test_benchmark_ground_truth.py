@@ -4,6 +4,7 @@ import json
 import sqlite3
 import sys
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -120,6 +121,36 @@ class TestPhase0BenchmarkAndBaseline(unittest.TestCase):
                 0.01,
             )
         )
+
+    def test_grouped_rows_accept_extra_columns_and_reordered_metrics(self):
+        expected = [
+            {"region": "east_china", "amount": 100.0, "count": 4},
+            {"region": "north_china", "amount": 200.0, "count": 7},
+        ]
+        actual = [
+            ("north_china", "辅助说明", 7, 200.001),
+            ("east_china", None, 4, 100.001, 23),
+        ]
+        self.assertTrue(compare_grouped_rows(actual, expected, 0.01))
+        self.assertFalse(compare_grouped_rows([actual[0], actual[0]], expected, 0.01))
+        self.assertFalse(compare_grouped_rows([actual[0]], expected, 0.01))
+        self.assertFalse(compare_grouped_rows([actual[0], ("west_china", 100, 4)], expected, 0.01))
+        self.assertFalse(compare_grouped_rows([actual[0], ("east_china", 4, 101)], expected, 0.01))
+
+    def test_evaluator_scores_grouped_average_with_a_user_count_column(self):
+        benchmark = json.loads(BENCHMARK_PATH.read_text(encoding="utf-8"))
+        question = next(item for item in benchmark["questions"] if item["id"] == "Q23")
+        sql = question["ground_truth_sql"].replace(
+            "SELECT product_type, ROUND(AVG", "SELECT product_type, COUNT(*) AS user_count, ROUND(AVG", 1
+        )
+        with closing(open_readonly_db()) as conn:
+            record = evaluate_single_item(question, sql, conn)
+        self.assertTrue(record["passed"], record["failure_reason"])
+
+    def test_grouped_rows_require_distinct_columns_with_overlapping_tolerances(self):
+        expected = [{"region": "east_china", "value1": 1.0, "value2": 1.1}]
+        self.assertTrue(compare_grouped_rows([("east_china", 1.05, 0.94)], expected, 0.061))
+        self.assertFalse(compare_grouped_rows([("east_china", 1.05, "辅助")], expected, 0.061))
 
 
 if __name__ == "__main__":

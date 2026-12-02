@@ -9,14 +9,17 @@ import sys
 import threading
 import unittest
 from contextlib import closing
+from datetime import datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / 'src'))
 
 import app
+import llm_audit
 from pipeline_engine import L0, L1, PluginConfig
 
 
@@ -89,13 +92,16 @@ class TestPhase15WebLab(unittest.TestCase):
         self.assertGreater(self.server.server_port, 0)
         self.assertEqual(self.request('GET', '/')[0], 200)
 
-    def test_home_and_index_serve_three_tab_native_lab(self):
+    def test_home_and_index_serve_five_tab_native_lab(self):
         for path in ('/', '/index.html'):
             with self.subTest(path=path):
                 status, html = self.request('GET', path)
                 self.assertEqual(status, 200)
-                for text in ('DataAgent 插件化消融实验台', '底层资产透视镜', '插件化问数', '消融评测看板', 'const esc ='):
+                for text in ('DataAgent 插件化消融实验台', '底层资产透视', '插件化问数', '消融评测看板', '元数据管理', '大模型调用审计', 'const esc ='):
                     self.assertIn(text, html)
+                self.assertEqual(html.count('role="tab"'), 5)
+                self.assertIn('实际执行层', html)
+                self.assertIn('System Prompt', html)
                 self.assertNotIn('<script src=', html)
                 self.assertNotIn('https://', html)
 
@@ -127,7 +133,7 @@ class TestPhase15WebLab(unittest.TestCase):
         users = next(table for table in tables if table['table_name'] == 'user')
         self.assertTrue(next(column for column in users['columns'] if column['name'] == 'phone_masked')['sensitive'])
         self.assertTrue(all(row['phone_masked'] == app.SENSITIVE_PLACEHOLDER for row in users['sample_rows']))
-        with closing(real_connect((app.DATA_DIR / 'lending.db').as_uri() + '?mode=ro', uri=True)) as conn:
+        with closing(real_connect(app.DB_PATH.as_uri() + '?mode=ro', uri=True)) as conn:
             phones = [row[0] for row in conn.execute('SELECT phone_masked FROM user LIMIT 5')]
         serialized = json.dumps(data, ensure_ascii=False)
         self.assertTrue(all(phone not in serialized for phone in phones if phone))
@@ -154,13 +160,15 @@ class TestPhase15WebLab(unittest.TestCase):
     def test_eval_overview_preserves_history_and_joins_all_46_questions(self):
         status, data = self.request('GET', '/api/lab/eval-overview')
         self.assertEqual(status, 200)
-        self.assertEqual(len(data['rounds']), 3)
+        self.assertEqual(len(data['rounds']), 4)
         self.assertEqual(len(data['benchmark']['categories']), 7)
         self.assertEqual(len(data['questions']), 46)
         self.assertEqual(data['rounds'][1]['total'], 45)
         self.assertEqual(data['rounds'][2]['total'], 46)
         q02 = next(question for question in data['questions'] if question['id'] == 'Q02')
         self.assertFalse(q02['l0']['passed'])
+        self.assertEqual(q02['l0']['route_layer'], L0)
+        self.assertEqual(q02['l1']['route_layer'], L1)
         self.assertTrue(q02['l1']['passed'])
         self.assertTrue(q02['ground_truth_sql'])
         q46 = next(question for question in data['questions'] if question['id'] == 'Q46')
@@ -275,18 +283,64 @@ class TestPhase15WebLab(unittest.TestCase):
                 self.assertEqual(status, 500)
                 self.assertNotIn('TEST_SECRET_NOT_REAL', json.dumps(data))
 
-    def test_existing_get_and_post_routes_remain_compatible(self):
+    def test_removed_routes_return_404_and_model_status_still_works(self):
+        self.assertEqual(self.request('GET', '/api/model-status')[0], 200)
         for path in ('/api/catalog', '/api/evaluation', '/api/model-evaluation',
-                     '/api/model-status', '/api/semantic', '/api/rag'):
+                     '/api/semantic', '/api/rag', '/api/ask?question=test'):
             with self.subTest(path=path):
-                self.assertEqual(self.request('GET', path)[0], 200)
-        with patch.object(app, 'ask', return_value={'ok': True}) as ask:
-            self.assertEqual(self.request('GET', '/api/ask?question=test')[0], 200)
-            ask.assert_called_once_with('test', '2025-07-15')
-        for path, function in (('/api/model-intent', 'run_model_intent'), ('/api/workflow', 'run_workflow')):
-            with patch.object(app, function, return_value={'ok': True}) as run:
-                self.assertEqual(self.request('POST', path, {'question': '测试'})[0], 200)
-                run.assert_called_once()
+                self.assertEqual(self.request('GET', path)[0], 404)
+        for path in ('/api/model-intent', '/api/workflow', '/api/lab/metadata', '/api/lab/llm-logs'):
+            with self.subTest(path=path):
+                self.assertEqual(self.request('POST', path, {'question': '测试'})[0], 404)
+
+    def test_metadata_exposes_readonly_catalog_without_business_samples_or_credentials(self):
+        status, data = self.request('GET', '/api/lab/metadata')
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data['read_only'])
+        tables = data['physical_schema']['tables']
+        self.assertEqual({table['table_name'] for table in tables}, set(app.TABLE_NAMES))
+        self.assertEqual(len(data['physical_schema']['relations']), 4)
+        self.assertTrue(all('sample_rows' not in table for table in tables))
+        self.assertEqual(len(data['metrics']), 9)
+        self.assertEqual(data['dimensions']['register_channel']['metric_columns']['credit_application_count'], 'u.channel')
+        self.assertIn('LoanApplication.loan_channel', data['dimensions']['loan_channel']['ontology_fields'])
+        self.assertIn('华东', data['enums']['region']['values']['east_china'])
+        self.assertIn('已放款', data['enums']['loan_status']['values']['disbursed'])
+        ontology = data['ontology']
+        self.assertEqual(len(ontology['classes']), 4)
+        self.assertEqual(sum(edge['cardinality']=='1:N' for edge in ontology['relationships'].values()), 4)
+        self.assertEqual(ontology['obda_mappings']['classes']['User']['table'], 'user')
+        rules = {rule['id']: rule for rule in ontology['shacl']['rules']}
+        self.assertEqual(len(rules), 24)
+        self.assertIn('sh:or', rules['CreditApplicationShape']['constraints'])
+        self.assertIn('sh:select', rules['OverdueDaysAtSnapshot']['constraints'])
+        self.assertEqual(data['files']['database']['path'], 'data/business/lending.db')
+        for source in data['files'].values():
+            self.assertFalse(Path(source['path']).is_absolute())
+            self.assertTrue((PROJECT_ROOT / source['path']).is_file())
+            self.assertIsNotNone(datetime.fromisoformat(source['updated_at']).tzinfo)
+        self.assertNotIn('api_key', json.dumps(data))
+
+    def test_llm_logs_endpoint_accepts_filters_and_limit(self):
+        records = [
+            {'timestamp': f'2026-01-01T00:00:0{index}+00:00', 'caller_layer': layer,
+             'status': call_status, 'call_id': str(index), 'system_prompt': '<script>不执行</script>'}
+            for index, (layer, call_status) in enumerate([(L0, 'success'), (L1, 'success'), (L1, 'error')])
+        ]
+        with TemporaryDirectory(dir=PROJECT_ROOT) as folder, patch.object(llm_audit, 'LLM_LOGS_DIR', Path(folder)):
+            self.assertEqual(self.request('GET', '/api/lab/llm-logs'), (200, {'logs': []}))
+            path = Path(folder) / '2026-01-01.jsonl'
+            path.write_text(''.join(json.dumps(record) + '\n' for record in records), encoding='utf-8')
+            status, data = self.request('GET', '/api/lab/llm-logs?limit=2&layer=&status=')
+            self.assertEqual(status, 200)
+            self.assertEqual(data['logs'], [records[2], records[1]])
+            self.assertEqual(self.request('GET', '/api/lab/llm-logs?limit=100&layer=L1&status=error'),
+                             (200, {'logs': [records[2]]}))
+            self.assertEqual(self.request('GET', f'/api/lab/llm-logs?layer={L1}&status=success'),
+                             (200, {'logs': [records[1]]}))
+            for query in ('limit=-1', 'limit=abc', 'layer=L9', 'status=unknown'):
+                with self.subTest(query=query):
+                    self.assertEqual(self.request('GET', f'/api/lab/llm-logs?{query}')[0], 400)
 
     def test_cli_custom_port_and_browser_control(self):
         for args, port, browser_calls in (([], 8765, 1), (['--port', '9876', '--no-browser'], 9876, 0)):

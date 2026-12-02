@@ -13,14 +13,12 @@ from rdflib.namespace import OWL, RDF, RDFS, SH, XSD
 from rdflib.exceptions import ParserError
 from pyparsing import ParseBaseException
 
-from project_paths import CONFIG_DIR, DATA_DIR
+from project_paths import DB_PATH, ONTOLOGY_DIR
 
 
-ONTOLOGY_DIR = CONFIG_DIR / "ontology"
 ONTOLOGY_PATH = ONTOLOGY_DIR / "lending.ttl"
 MAPPINGS_PATH = ONTOLOGY_DIR / "obda_mappings.json"
 SHAPES_PATH = ONTOLOGY_DIR / "lending_shapes.ttl"
-DB_PATH = DATA_DIR / "lending.db"
 LEND = Namespace("https://example.org/ai-query-lab/lending#")
 
 

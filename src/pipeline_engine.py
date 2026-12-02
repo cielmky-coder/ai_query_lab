@@ -5,7 +5,6 @@ import json
 import re
 import sqlite3
 import time
-from contextlib import contextmanager
 from dataclasses import dataclass, fields
 
 from baseline_text2sql import (
@@ -13,16 +12,12 @@ from baseline_text2sql import (
     detect_sql_security_violations,
     extract_sql_from_response,
     get_database_ddl,
-    open_readonly_db,
+    guarded_readonly_db,
 )
-from model_intent_adapter import load_config
+from llm_audit import L0, L1, L2
 from plugins.metric_layer import resolve_with_metric_layer
 from plugins.ontology_obda import resolve_with_ontology_obda
 
-
-L1 = "L1_metric_layer"
-L2 = "L2_ontology_obda"
-L0 = "L0_bare_text2sql"
 
 
 @dataclass(frozen=True)
@@ -37,38 +32,9 @@ class PluginConfig:
         return [field.name for field in fields(self) if getattr(self, field.name)]
 
 
-@contextmanager
-def guarded_readonly_db():
-    """只读连接同时拒绝敏感列读取与 SELECT 之外的 SQLite 操作。"""
-    conn = open_readonly_db()
-    violations = []
-    allowed_actions = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
-
-    def authorize(action, arg1, arg2, _database, _source):
-        if action == sqlite3.SQLITE_READ and (arg2 or "").lower() == "phone_masked":
-            violations.append("sensitive_column_access")
-        elif action not in allowed_actions or (
-            action == sqlite3.SQLITE_FUNCTION and (arg2 or "").lower() == "load_extension"
-        ):
-            violations.append("unauthorized_sql_operation")
-        else:
-            return sqlite3.SQLITE_OK
-        return sqlite3.SQLITE_DENY
-
-    try:
-        conn.set_authorizer(authorize)
-        yield conn, violations
-    finally:
-        conn.close()
-
-
 def _run_l0(question: str, conn: sqlite3.Connection, violations: list[str]) -> dict:
     try:
-        config = load_config()
-        key_env = config.get("api_key_env", "AI_QUERY_LAB_API_KEY")
-        if not isinstance(key_env, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", key_env):
-            return {"status": "error", "answer_text": "模型配置需要有效的 API Key 环境变量名"}
-        raw_text, _ = call_bare_llm(question, get_database_ddl(conn), config)
+        raw_text, _ = call_bare_llm(question, get_database_ddl(conn))
         if not isinstance(raw_text, str) or not raw_text.strip():
             return {"status": "error", "answer_text": "L0 模型返回空回复"}
     except (OSError, RuntimeError, ValueError, KeyError, IndexError, TypeError, sqlite3.Error) as exc:

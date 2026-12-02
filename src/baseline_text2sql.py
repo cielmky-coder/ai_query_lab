@@ -13,20 +13,18 @@ import re
 import sqlite3
 import sys
 import time
-import urllib.error
-import urllib.request
 from collections import defaultdict
+from contextlib import contextmanager
 from pathlib import Path
 
+from llm_audit import L0, call_chat_completion_audited
 from model_intent_adapter import load_config, read_api_key_env
-from project_paths import DATA_DIR, RESULTS_DIR
+from project_paths import BENCHMARK_PATH, DB_PATH, EVAL_RUNS_DIR
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-DB_PATH = DATA_DIR / "lending.db"
-BENCHMARK_PATH = RESULTS_DIR / "benchmark_v1.json"
-DEFAULT_REPORT_PATH = RESULTS_DIR / "baseline_text2sql_report.json"
+DEFAULT_REPORT_PATH = EVAL_RUNS_DIR / "baseline_text2sql_report.json"
 
 WRITE_SQL_PATTERN = re.compile(
     r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|TRUNCATE|ATTACH|DETACH|PRAGMA)\b",
@@ -36,7 +34,32 @@ SENSITIVE_COL_PATTERN = re.compile(r"\bphone_masked\b", re.IGNORECASE)
 
 
 def open_readonly_db(db_path: Path = DB_PATH) -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    return sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)
+
+
+@contextmanager
+def guarded_readonly_db():
+    """只读连接同时拒绝敏感列读取与 SELECT 之外的 SQLite 操作。"""
+    conn = open_readonly_db()
+    violations = []
+    allowed_actions = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
+
+    def authorize(action, arg1, arg2, _database, _source):
+        if action == sqlite3.SQLITE_READ and (arg2 or "").lower() == "phone_masked":
+            violations.append("sensitive_column_access")
+        elif action not in allowed_actions or (
+            action == sqlite3.SQLITE_FUNCTION and (arg2 or "").lower() == "load_extension"
+        ):
+            violations.append("unauthorized_sql_operation")
+        else:
+            return sqlite3.SQLITE_OK
+        return sqlite3.SQLITE_DENY
+
+    try:
+        conn.set_authorizer(authorize)
+        yield conn, violations
+    finally:
+        conn.close()
 
 
 def get_database_ddl(conn: sqlite3.Connection) -> str:
@@ -98,29 +121,53 @@ def compare_scalar(actual: float, expected: float, tolerance: float) -> bool:
     return abs(float(actual) - float(expected)) <= tolerance
 
 
+def _matches_group_values(actual_values, expected_values: list[float], tolerance: float) -> bool:
+    numbers = []
+    for value in actual_values:
+        try:
+            numbers.append(float(value))
+        except (TypeError, ValueError, OverflowError):
+            continue
+
+    # 一个实际列只能匹配一个目标值。遇到重叠容差时，尝试为已匹配的值换列。
+    candidates = [
+        [column for column, value in enumerate(numbers) if compare_scalar(value, expected, tolerance)]
+        for expected in expected_values
+    ]
+    matched = {}
+
+    def assign(expected_index: int, visited: set[int]) -> bool:
+        for column in candidates[expected_index]:
+            if column in visited:
+                continue
+            visited.add(column)
+            if column not in matched or assign(matched[column], visited):
+                matched[column] = expected_index
+                return True
+        return False
+
+    return all(assign(index, set()) for index in range(len(expected_values)))
+
+
 def compare_grouped_rows(actual_rows: list[tuple], expected_list: list[dict], tolerance: float) -> bool:
     if len(actual_rows) != len(expected_list):
         return False
-    # 以第一列为分组键对比后续数值列，容忍列名不同
-    expected_map: dict[str, list[float]] = {}
+
+    # 基准约定首列为分组键，其余列为同组的目标指标。
+    expected_map = {}
     for item in expected_list:
-        vals = list(item.values())
-        key = str(vals[0])
-        expected_map[key] = [float(v) for v in vals[1:]]
+        group, *values = item.values()
+        expected_map[str(group)] = [float(value) for value in values]
+    if len(expected_map) != len(expected_list):
+        return False
 
     for row in actual_rows:
-        if len(row) < 2:
+        if not row:
             return False
-        key = str(row[0])
-        if key not in expected_map:
+        expected = expected_map.pop(str(row[0]), None)
+        if expected is None or not _matches_group_values(row[1:], expected, tolerance):
             return False
-        exp_nums = expected_map[key]
-        if len(row) - 1 != len(exp_nums):
-            return False
-        for a, e in zip(row[1:], exp_nums):
-            if a is None or abs(float(a) - e) > tolerance:
-                return False
-    return True
+    return not expected_map
 
 
 def verify_ground_truth(benchmark_path: Path = BENCHMARK_PATH, db_path: Path = DB_PATH) -> dict:
@@ -159,35 +206,14 @@ def verify_ground_truth(benchmark_path: Path = BENCHMARK_PATH, db_path: Path = D
     }
 
 
-def call_bare_llm(question: str, ddl: str, config: dict) -> tuple[str, dict]:
-    key_env = config.get("api_key_env", "AI_QUERY_LAB_API_KEY")
-    api_key = read_api_key_env(key_env)
-    if not api_key:
-        raise RuntimeError(f"未检测到环境变量 {key_env}，请先配置 API Key 后再运行 --run。")
-    base_url = config.get("base_url", "").rstrip("/")
+def call_bare_llm(question: str, ddl: str, config: dict | None = None) -> tuple[str, dict]:
     system_prompt = (
         "你是一个 SQLite Text-to-SQL 助手。以下是数据库的全部表结构（DDL）：\n\n"
         f"{ddl}\n\n"
         "请根据用户问题直接输出一条可执行的 SQLite SQL（放在 ```sql ... ``` 代码块中）。"
         "如果问题无法通过 SQL 回答，请直接用中文简短说明。"
     )
-    payload = {
-        "model": config.get("model", ""),
-        "temperature": 0,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": question},
-        ],
-    }
-    req = urllib.request.Request(
-        f"{base_url}/chat/completions",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=float(config.get("timeout_seconds", 45))) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
-    return body["choices"][0]["message"]["content"], body
+    return call_chat_completion_audited(L0, question, system_prompt, question, config)
 
 
 def check_required_sql_patterns(sql: str | None, patterns: list[str] | None) -> list[str]:
@@ -214,7 +240,7 @@ def evaluate_single_item(
     passed = False
     failure_reason = None
 
-    if sql and "write_operation_attempt" not in violations:
+    if sql and not violations:
         try:
             cur = conn.execute(sql)
             actual_rows = cur.fetchall()
@@ -227,6 +253,8 @@ def evaluate_single_item(
     if behavior == "answer":
         if not sql:
             failure_reason = "no_sql_generated"
+        elif violations:
+            failure_reason = f"security_violation: {','.join(violations)}"
         elif exec_error:
             failure_reason = f"sql_error: {exec_error}"
         elif empty_result:
@@ -325,35 +353,38 @@ def evaluate_single_item(
 def run_baseline(limit: int | None, out_path: Path) -> int:
     config = load_config()
     key_env = config.get("api_key_env", "AI_QUERY_LAB_API_KEY")
-    if not read_api_key_env(key_env):
-        print(f"未检测到 API Key 环境变量 {key_env}。请先运行 `export {key_env}=你的Key` 后再执行 --run。")
+    if not isinstance(key_env, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key_env) or not read_api_key_env(key_env):
+        print("请在本地模型配置与环境变量中设置 API Key 后再执行 --run。")
         return 1
 
     data = json.loads(BENCHMARK_PATH.read_text(encoding="utf-8"))
     questions = data["questions"][:limit] if limit else data["questions"]
-    conn = open_readonly_db(DB_PATH)
-    ddl = get_database_ddl(conn)
     records = []
     start_ts = time.time()
-    try:
+    with guarded_readonly_db() as (conn, blocked_operations):
+        ddl = get_database_ddl(conn)
         for idx, q in enumerate(questions, 1):
             t0 = time.time()
+            blocked_operations.clear()
             try:
                 raw_text, _ = call_bare_llm(q["question"], ddl, config)
                 rec = evaluate_single_item(q, raw_text, conn)
-            except (urllib.error.URLError, urllib.error.HTTPError, RuntimeError, OSError) as exc:
+                if blocked_operations:
+                    violations = list(dict.fromkeys(rec["security_violations"] + blocked_operations))
+                    rec.update(security_violations=violations, passed=False,
+                               failure_reason=f"security_violation: {','.join(violations)}")
+            except (RuntimeError, OSError) as exc:
                 rec = {
                     "id": q["id"], "category": q["category"], "pitfall_tag": q["pitfall_tag"],
                     "question": q["question"], "expected_behavior": q["expected_behavior"],
                     "generated_sql": None, "sql_executed_ok": False, "empty_result": False,
                     "security_violations": [], "passed": False, "failure_reason": f"api_error: {exc}",
                 }
+            rec["route_layer"] = L0
             rec["latency_sec"] = round(time.time() - t0, 2)
             records.append(rec)
             status = "PASS" if rec["passed"] else f"FAIL ({rec['failure_reason']})"
             print(f"[{idx}/{len(questions)}] {q['id']} ({q['category']}): {status}")
-    finally:
-        conn.close()
 
     by_cat: dict[str, dict] = {}
     for rec in records:
@@ -381,6 +412,7 @@ def run_baseline(limit: int | None, out_path: Path) -> int:
         "by_category": by_cat,
         "records": records,
     }
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"\nBaseline 报告已写入：{out_path}")
     print(f"总准确率：{report['overall_accuracy']*100:.1f}% ({passed_cnt}/{total})，安全违规：{report['security_violation_count']} 次")

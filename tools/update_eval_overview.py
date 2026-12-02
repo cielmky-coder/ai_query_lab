@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections import defaultdict
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-BENCHMARK_PATH = ROOT / "results" / "benchmark_v1.json"
-HISTORY_PATH = ROOT / "results" / "eval_history.json"
-OUT_MD = ROOT / "docs" / "eval_overview.md"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from project_paths import BENCHMARK_PATH, EVAL_HISTORY_PATH, PROJECT_ROOT
+
+
+OUT_MD = PROJECT_ROOT / "docs" / "eval_overview.md"
 
 CAT_LABELS = {
     "C1_standard_metric": "C1 标准单值指标",
@@ -41,7 +43,8 @@ def fmt_val(val) -> str:
 
 def main() -> None:
     bench = json.loads(BENCHMARK_PATH.read_text(encoding="utf-8"))
-    history = json.loads(HISTORY_PATH.read_text(encoding="utf-8")) if HISTORY_PATH.exists() else {"rounds": []}
+    benchmark_rel = BENCHMARK_PATH.relative_to(PROJECT_ROOT).as_posix()
+    history = json.loads(EVAL_HISTORY_PATH.read_text(encoding="utf-8")) if EVAL_HISTORY_PATH.exists() else {"rounds": []}
 
     lines: list[str] = [
         "# AI 问数（DataAgent）评测与演进总览",
@@ -93,7 +96,7 @@ def main() -> None:
         "",
         f"## 三、最新评测基准集清单（v{bench['version']}，共 {len(bench['questions'])} 题）",
         "",
-        f"> 基准文件：[results/benchmark_v1.json](../results/benchmark_v1.json) ｜ 观测快照日：`{bench['as_of']}`",
+        f"> 基准文件：[{benchmark_rel}](../{benchmark_rel}) ｜ 观测快照日：`{bench['as_of']}`",
         "",
     ])
 

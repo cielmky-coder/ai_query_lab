@@ -6,18 +6,17 @@ import json
 import subprocess
 import sys
 import time
-from copy import copy
 from dataclasses import fields
 from pathlib import Path
 
 from baseline_text2sql import BENCHMARK_PATH, detect_sql_security_violations, evaluate_single_item
 from model_intent_adapter import load_config
 from pipeline_engine import L1, L2, PluginConfig, guarded_readonly_db, run_query
-from project_paths import PROJECT_ROOT, RESULTS_DIR
+from project_paths import EVAL_RUNS_DIR, PROJECT_ROOT
 
 
-DEFAULT_REPORT_PATH = RESULTS_DIR / "phase1_metric_layer_report.json"
-PHASE2_REPORT_PATH = RESULTS_DIR / "phase2_l1_l2_report.json"
+DEFAULT_REPORT_PATH = EVAL_RUNS_DIR / "phase1_metric_layer_report.json"
+PHASE2_REPORT_PATH = EVAL_RUNS_DIR / "phase2_l1_l2_report.json"
 
 
 def _score_query(question: dict, result: dict, conn, blocked_operations: list[str]) -> dict:
@@ -25,14 +24,10 @@ def _score_query(question: dict, result: dict, conn, blocked_operations: list[st
     raw_text = sql or result["answer_text"]
     detected = detect_sql_security_violations(sql)
     trace_violations = [violation for step in result["trace"] for violation in step.get("security_violations", [])]
-    # 基线评分器对预期有答案的写 SQL 会读取未执行的结果。先以无 SQL 输入评分，再保留真实违规。
-    if question["expected_behavior"] == "answer" and "write_operation_attempt" in detected:
-        raw_text = ""
     # 当前路由均未获取政策文档。
     try:
         record = evaluate_single_item(question, raw_text, conn, has_knowledge_context=False)
     except (TypeError, ValueError, OverflowError) as exc:
-        # 分组结果包含非数值列时，Phase 0 的分组比较会抛错。
         record = evaluate_single_item(question, "", conn, has_knowledge_context=False)
         record.update(passed=False, failure_reason=f"invalid_result: {type(exc).__name__}")
     violations = list(dict.fromkeys(detected + record["security_violations"] + trace_violations + blocked_operations))
@@ -110,42 +105,13 @@ def run_ablation(plugins: PluginConfig, limit: int | None = None) -> dict:
     }
 
 
-def export_excel(report_path: Path, excel_path: Path, report: dict) -> None:
-    from openpyxl import load_workbook
-
+def export_excel(report_path: Path, excel_path: Path) -> None:
     exporter = PROJECT_ROOT / "tools" / "export_phase0_excel.py"
     subprocess.run(
         [sys.executable, str(exporter), "--report", str(report_path), "--out", str(excel_path)],
         check=True,
         stdout=subprocess.DEVNULL,
     )
-    workbook = load_workbook(excel_path)
-    try:
-        benchmark_sheet, result_sheet = workbook.worksheets
-        benchmark_sheet.title = f"评测基准集_{benchmark_sheet.max_row - 1}题"
-        result_sheet.title = "消融评测结果"
-        result_sheet["O1"] = "路由"
-        result_sheet["P1"] = "实际结果"
-        for index, record in enumerate(report["records"], 2):
-            result_sheet.cell(index, 15, record["route_layer"])
-            actual = record["rows"] if record["rows"] is not None else record["value"]
-            if actual is not None:
-                result_sheet.cell(index, 16, json.dumps(actual, ensure_ascii=False, default=str))
-        for column, width in (("O", 26), ("P", 38)):
-            result_sheet.column_dimensions[column].width = width
-            header = result_sheet[f"{column}1"]
-            header.font = copy(result_sheet["N1"].font)
-            header.fill = copy(result_sheet["N1"].fill)
-            header.alignment = copy(result_sheet["N1"].alignment)
-        result_sheet.auto_filter.ref = result_sheet.dimensions
-        for sheet in workbook.worksheets:
-            for row in sheet.iter_rows():
-                for cell in row:
-                    if cell.data_type == "f":
-                        cell.data_type = "s"
-        workbook.save(excel_path)
-    finally:
-        workbook.close()
 
 
 def main() -> int:
@@ -165,7 +131,7 @@ def main() -> int:
         if {"metric_layer", "ontology_obda"} <= plugin_names:
             args.out = PHASE2_REPORT_PATH
         elif "ontology_obda" in plugin_names:
-            args.out = RESULTS_DIR / "phase2_ontology_obda_report.json"
+            args.out = EVAL_RUNS_DIR / "phase2_ontology_obda_report.json"
         else:
             args.out = DEFAULT_REPORT_PATH
     if args.excel is not None and args.excel.resolve() == args.out.resolve():
@@ -177,7 +143,7 @@ def main() -> int:
     print(f"JSON 报告已写入 {args.out}")
     if args.excel is not None:
         args.excel.parent.mkdir(parents=True, exist_ok=True)
-        export_excel(args.out, args.excel, report)
+        export_excel(args.out, args.excel)
         print(f"Excel 核验表已写入 {args.excel}")
     print(
         f"准确率 {report['overall_accuracy']:.1%}，L1 命中率 {report['l1_hit_rate']:.1%}，"

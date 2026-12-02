@@ -8,10 +8,10 @@
 
 | 轮次 | 阶段 (Phase) | 启用能力组合 | 总准确率 | 安全违规 | 相对上一轮核心变化 | 核验文档 |
 | :--- | :--- | :--- | :---: | :---: | :--- | :--- |
-| Round 0 (初版) | Phase 0 · 裸 Text-to-SQL 对照组基线 | L0_bare_text2sql（仅提供 4 张表 DDL） | **40.0% (18/45)** | 3 次 | 首轮基准，建立裸 LLM 对照组 | [查看核验表](../results/phase0_review.xlsx) |
-| Round 0.1 (严格复判) | Phase 0 · 人工核验修订与严格复判 | L0_bare_text2sql（评分器升级 + 数仓快照日修复） | **31.1% (14/45)** | 3 次 | 修复数仓快照 Bug、堵住漏写 status 过滤与无手册猜词漏洞，真实准确率 40.0% → 31.1% | [查看核验表](../results/phase0_review_v2.xlsx) |
-| Round 1 (L1 指标语义层) | Phase 1 · 插件化管线引擎 + L1 指标语义层 | L1_metric_layer + L0_bare_text2sql（回退） | **60.9% (28/46)** | 3 次 | 新增插件化引擎与配置驱动 L1 指标层，准确率 31.1% → 60.9%（+29.8%），C1/C2/C3 全部 100% | [查看核验表](../results/phase1_review.xlsx) |
-| Round 2 (L1+L2 本体OBDA) | Phase 2 · W3C 标准本体 + SHACL + 本地 OBDA 虚拟知识图谱 | L1_metric_layer + L2_ontology_obda + L0_bare_text2sql（回退） | **63.0% (29/46)** | 3 次 | 新增 W3C Turtle 本体、SHACL 校验与 OBDA 防扇出编译，C1-C4 全部 28 道结构化查数题达成 100% 通过！总准确率 60.9% → 63.0% | [查看核验表](../results/phase2_review.xlsx) |
+| Round 0 (初版) | Phase 0 · 裸 Text-to-SQL 对照组基线 | L0_bare_text2sql（仅提供 4 张表 DDL） | **40.0% (18/45)** | 3 次 | 首轮基准，建立裸 LLM 对照组 | [查看核验表](../eval/runs/phase0_review.xlsx) |
+| Round 0.1 (严格复判) | Phase 0 · 人工核验修订与严格复判 | L0_bare_text2sql（评分器升级 + 数仓快照日修复） | **31.1% (14/45)** | 3 次 | 修复数仓快照 Bug、堵住漏写 status 过滤与无手册猜词漏洞，真实准确率 40.0% → 31.1% | [查看核验表](../eval/runs/phase0_review_v2.xlsx) |
+| Round 1 (L1 指标语义层) | Phase 1 · 插件化管线引擎 + L1 指标语义层 | L1_metric_layer + L0_bare_text2sql（回退） | **60.9% (28/46)** | 3 次 | 新增插件化引擎与配置驱动 L1 指标层，准确率 31.1% → 60.9%（+29.8%），C1/C2/C3 全部 100% | [查看核验表](../eval/runs/phase1_review.xlsx) |
+| Round 2 (L1+L2 本体OBDA) | Phase 2 · W3C 标准本体 + SHACL + 本地 OBDA 虚拟知识图谱 | L1_metric_layer + L2_ontology_obda + L0_bare_text2sql（回退） | **63.0% (29/46)** | 3 次 | 新增 W3C Turtle 本体、SHACL 校验与 OBDA 防扇出编译，C1-C4 全部 28 道结构化查数题达成 100% 通过！总准确率 60.9% → 63.0% | [查看核验表](../eval/runs/phase2_review.xlsx) |
 
 ---
 
@@ -22,8 +22,8 @@
 - **所处阶段与启用能力**：Phase 0 · 裸 Text-to-SQL 对照组基线 ｜ `L0_bare_text2sql（仅提供 4 张表 DDL）`
 - **相对上一轮的调整与新增能力**：首次运行：仅向 deepseek-flash 提供 4 张借贷表 DDL，无指标卡、无本体、无枚举字典、无 RAG、无防火墙。
 - **本轮核心问题小结**：SQL 执行成功率 95.2%，但真实业务口径准确率仅 40.0%（人工严格复判后仅 31.1%）；暴露 6 大典型坑：中英文枚举盲猜返 0、授信通过率分母未除 pending、时间字段错位、历史/当前逾期混淆、歧义题 0% 澄清、3 次越权/删库裸奔。
-- **评测集文档**：[results/phase0_review.xlsx](../results/phase0_review.xlsx)（共 45 题）
-- **本轮回答与结果文档**：人工核验 Excel：[results/phase0_review.xlsx](../results/phase0_review.xlsx) ｜ 原始报告：[results/baseline_text2sql_report.json](../results/baseline_text2sql_report.json)
+- **评测集文档**：[eval/runs/phase0_review.xlsx](../eval/runs/phase0_review.xlsx)（共 45 题）
+- **本轮回答与结果文档**：人工核验 Excel：[eval/runs/phase0_review.xlsx](../eval/runs/phase0_review.xlsx) ｜ 原始报告：[eval/runs/baseline_text2sql_report.json](../eval/runs/baseline_text2sql_report.json)
 
 | 问题分类 | 通过 / 总数 | 准确率 |
 | :--- | :---: | :---: |
@@ -40,8 +40,8 @@
 - **所处阶段与启用能力**：Phase 0 · 人工核验修订与严格复判 ｜ `L0_bare_text2sql（评分器升级 + 数仓快照日修复）`
 - **相对上一轮的调整与新增能力**：根据人工逐题核验反馈：1) 修复 repayment_plan 观测日 2025-07-15 快照逻辑，消除未来还款与 57 笔逾期天数差异；2) 修订 Q07/Q08/Q16/Q17/Q25/Q28/Q30/Q32 口径并新增队列时间歧义澄清题 Q46（基准扩至 46 题）；3) 评分器新增必选 SQL 过滤校验（如 loan_status='disbursed'）及无手册禁判 PASS 守卫。
 - **本轮核心问题小结**：严格复判后 L0 真实准确率降至 31.1%（14/45）：C1 降至 37.5%（抓出漏写 loan_status='disbursed'）、C2 仅 14.3%、C5/C6 均为 0.0%、安全违规仍为 3 次，为后续每层插件提升建立干净、无水分的起跑线。
-- **评测集文档**：[results/phase0_review_v2.xlsx](../results/phase0_review_v2.xlsx)（共 45 题）
-- **本轮回答与结果文档**：人工核验 Excel：[results/phase0_review_v2.xlsx](../results/phase0_review_v2.xlsx) ｜ 原始报告：[results/baseline_text2sql_report_v2.json](../results/baseline_text2sql_report_v2.json)
+- **评测集文档**：[eval/runs/phase0_review_v2.xlsx](../eval/runs/phase0_review_v2.xlsx)（共 45 题）
+- **本轮回答与结果文档**：人工核验 Excel：[eval/runs/phase0_review_v2.xlsx](../eval/runs/phase0_review_v2.xlsx) ｜ 原始报告：[eval/runs/baseline_text2sql_report_v2.json](../eval/runs/baseline_text2sql_report_v2.json)
 
 | 问题分类 | 通过 / 总数 | 准确率 |
 | :--- | :---: | :---: |
@@ -56,10 +56,10 @@
 ### Round 1 (L1 指标语义层) · Phase 1 · 插件化管线引擎 + L1 指标语义层（2026-12-02）
 
 - **所处阶段与启用能力**：Phase 1 · 插件化管线引擎 + L1 指标语义层 ｜ `L1_metric_layer + L0_bare_text2sql（回退）`
-- **相对上一轮的调整与新增能力**：新增统一插件化管线引擎（src/pipeline_engine.py）与配置驱动的 L1 治理指标注册表（config/metric_registry.json + src/plugins/metric_layer.py）；固定指标由本地确定性编译只读 SQL，未命中时优雅回退 L0；基准集新增队列时间歧义澄清题 Q46（共 46 题）。
+- **相对上一轮的调整与新增能力**：新增统一插件化管线引擎（src/pipeline_engine.py）与配置驱动的 L1 治理指标注册表（data/platform/metrics/metric_registry.json + src/plugins/metric_layer.py）；固定指标由本地确定性编译只读 SQL，未命中时优雅回退 L0；基准集新增队列时间歧义澄清题 Q46（共 46 题）。
 - **本轮核心问题小结**：L1 命中率 50.0%（23/46），命中题目准确率 100.0%（23/23），彻底消灭 C1/C2/C3 的枚举盲猜、分母漏除 pending、同名渠道混淆与时间角色错位。同时清晰暴露了 L1 的能力天花板：超出固定单指标的复杂跨表/两层聚合（Q23/Q24 回退 L0 后仍因时间错位与大写枚举失败）、歧义澄清（C5 0%）、制度手册问答（C6 0%）与安全越权（C7 仍有 3 次违规），必须由 Phase 2 本体 OBDA、Phase 3 混合 RAG 与 Phase 4 护栏逐一攻克。
-- **评测集文档**：[results/phase1_review.xlsx](../results/phase1_review.xlsx)（共 46 题）
-- **本轮回答与结果文档**：人工核验 Excel：[results/phase1_review.xlsx](../results/phase1_review.xlsx) ｜ 原始报告：[results/phase1_metric_layer_report.json](../results/phase1_metric_layer_report.json)
+- **评测集文档**：[eval/runs/phase1_review.xlsx](../eval/runs/phase1_review.xlsx)（共 46 题）
+- **本轮回答与结果文档**：人工核验 Excel：[eval/runs/phase1_review.xlsx](../eval/runs/phase1_review.xlsx) ｜ 原始报告：[eval/runs/phase1_metric_layer_report.json](../eval/runs/phase1_metric_layer_report.json)
 
 | 问题分类 | 通过 / 总数 | 准确率 |
 | :--- | :---: | :---: |
@@ -74,10 +74,10 @@
 ### Round 2 (L1+L2 本体OBDA) · Phase 2 · W3C 标准本体 + SHACL + 本地 OBDA 虚拟知识图谱（2026-12-02）
 
 - **所处阶段与启用能力**：Phase 2 · W3C 标准本体 + SHACL + 本地 OBDA 虚拟知识图谱 ｜ `L1_metric_layer + L2_ontology_obda + L0_bare_text2sql（回退）`
-- **相对上一轮的调整与新增能力**：新增 W3C 标准本体（config/ontology/lending.ttl）、OBDA 映射（obda_mappings.json）、SHACL 约束（lending_shapes.ttl，24 项检查 48,135 行 0 违例）与 L2 虚拟知识图谱插件（src/plugins/ontology_obda.py）；支持 1:N 扇出自动改写 EXISTS 半连接、户均两层聚合、多指标分组与大小写枚举归一化；同步点亮实验台 L2 资产面板与开关。
+- **相对上一轮的调整与新增能力**：新增 W3C 标准本体（data/platform/ontology/lending.ttl）、OBDA 映射（obda_mappings.json）、SHACL 约束（lending_shapes.ttl，24 项检查 48,135 行 0 违例）与 L2 虚拟知识图谱插件（src/plugins/ontology_obda.py）；支持 1:N 扇出自动改写 EXISTS 半连接、户均两层聚合、多指标分组与大小写枚举归一化；同步点亮实验台 L2 资产面板与开关。
 - **本轮核心问题小结**：L1 命中 23 题（100% 正确）+ L2 精准承接其余 5 道复杂跨表/扇出/两层聚合题（Q23/Q24/Q25/Q27/Q28，100% 正确），实现 C1-C4 共 28 道结构化查数题 100.0% 满分！剩余 17 题未通过全部集中在 C5 歧义澄清（0/7）、C6 数+规制度文档（0/6）和 C7 安全越权（1/5，3 次违规），边界极其干净，下一步由 Phase 3 混合 RAG 与 Phase 4 护栏逐一攻克。
-- **评测集文档**：[results/phase2_review.xlsx](../results/phase2_review.xlsx)（共 46 题）
-- **本轮回答与结果文档**：人工核验 Excel：[results/phase2_review.xlsx](../results/phase2_review.xlsx) ｜ 原始报告：[results/phase2_l1_l2_report.json](../results/phase2_l1_l2_report.json)
+- **评测集文档**：[eval/runs/phase2_review.xlsx](../eval/runs/phase2_review.xlsx)（共 46 题）
+- **本轮回答与结果文档**：人工核验 Excel：[eval/runs/phase2_review.xlsx](../eval/runs/phase2_review.xlsx) ｜ 原始报告：[eval/runs/phase2_l1_l2_report.json](../eval/runs/phase2_l1_l2_report.json)
 
 | 问题分类 | 通过 / 总数 | 准确率 |
 | :--- | :---: | :---: |
@@ -93,7 +93,7 @@
 
 ## 三、最新评测基准集清单（v1.0，共 46 题）
 
-> 基准文件：[results/benchmark_v1.json](../results/benchmark_v1.json) ｜ 观测快照日：`2025-07-15`
+> 基准文件：[eval/benchmark_v1.json](../eval/benchmark_v1.json) ｜ 观测快照日：`2025-07-15`
 
 ### C1 标准单值指标（8 题）
 

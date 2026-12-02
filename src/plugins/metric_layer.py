@@ -4,14 +4,13 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-import urllib.request
 from datetime import date
 
-from model_intent_adapter import load_config, parse_json, read_api_key_env
-from project_paths import CONFIG_DIR
+from llm_audit import L1, call_chat_completion_audited
+from model_intent_adapter import parse_json
+from project_paths import METRIC_REGISTRY_PATH, PROJECT_ROOT
 
 
-REGISTRY_PATH = CONFIG_DIR / "metric_registry.json"
 
 _SENSITIVE = re.compile(r"手机号|手机号码|电话号码|身份证|phone_masked|\b(?:phone|mobile|password)\b", re.I)
 _WRITE = re.compile(
@@ -38,7 +37,7 @@ _LOAN_TIME_ANCHOR = re.compile(
 
 
 def load_registry() -> dict:
-    return json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
+    return json.loads(METRIC_REGISTRY_PATH.read_text(encoding="utf-8"))
 
 
 def _checked_date(value, label: str) -> str | None:
@@ -150,7 +149,7 @@ def compile_metric_sql(
     where_sql = " WHERE " + " AND ".join(where) if where else ""
     sql = f"SELECT {select} FROM {metric['base_from']}{where_sql}{group_sql};"
     citation = {
-        "source": "config/metric_registry.json",
+        "source": METRIC_REGISTRY_PATH.relative_to(PROJECT_ROOT).as_posix(),
         "registry_version": registry["version"],
         "metric_id": metric_id,
         "name": metric["name"],
@@ -207,27 +206,8 @@ def _intent_prompt(registry: dict, as_of: str) -> str:
 
 
 def _call_metric_llm(question: str, system_prompt: str) -> str:
-    config = load_config()
-    key_env = config.get("api_key_env", "AI_QUERY_LAB_API_KEY")
-    if not isinstance(key_env, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key_env):
-        raise RuntimeError("模型配置需要有效的 API Key 环境变量名")
-    api_key = read_api_key_env(key_env)
-    if not api_key or not config.get("base_url"):
-        raise RuntimeError("模型配置缺少 API Key 或 base_url")
-    payload = {
-        "model": config.get("model", ""),
-        "temperature": 0,
-        "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": question}],
-    }
-    req = urllib.request.Request(
-        config["base_url"].rstrip("/") + "/chat/completions",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=float(config.get("timeout_seconds", 45))) as response:
-        body = json.loads(response.read())
-    return body["choices"][0]["message"]["content"]
+    content, _ = call_chat_completion_audited(L1, question, system_prompt, question)
+    return content
 
 
 def resolve_with_metric_layer(question, conn, as_of="2025-07-15", llm_caller=None) -> dict:

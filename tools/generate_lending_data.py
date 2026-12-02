@@ -1,18 +1,93 @@
 from __future__ import annotations
 
-import csv
+import argparse
 import random
+import sqlite3
+import sys
 from collections import Counter
+from contextlib import closing
 from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from project_paths import DB_PATH
+
+
 SEED = 20261119
 START_DATE = date(2025, 1, 1)
 END_DATE = date(2025, 6, 30)
-ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT / "data"
+
+
+SCHEMA = {
+    "user": """
+        CREATE TABLE user (
+            user_id TEXT PRIMARY KEY,
+            register_time TEXT NOT NULL,
+            gender TEXT,
+            age INTEGER,
+            city_level TEXT,
+            region TEXT,
+            channel TEXT,
+            risk_level TEXT,
+            phone_masked TEXT
+        )
+    """,
+    "credit_application": """
+        CREATE TABLE credit_application (
+            credit_apply_id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            channel TEXT NOT NULL,
+            product_type TEXT NOT NULL,
+            apply_time TEXT NOT NULL,
+            apply_amount REAL NOT NULL,
+            approved_amount REAL NOT NULL,
+            credit_status TEXT NOT NULL,
+            risk_grade TEXT,
+            reject_reason TEXT,
+            decision_time TEXT NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES user(user_id)
+        )
+    """,
+    "loan_application": """
+        CREATE TABLE loan_application (
+            loan_apply_id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            credit_apply_id TEXT NOT NULL,
+            channel TEXT NOT NULL,
+            product_type TEXT NOT NULL,
+            apply_time TEXT NOT NULL,
+            loan_amount REAL NOT NULL,
+            term_months INTEGER NOT NULL,
+            annual_interest_rate REAL NOT NULL,
+            loan_status TEXT NOT NULL,
+            disbursement_time TEXT,
+            disbursed_amount REAL NOT NULL,
+            service_fee REAL NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES user(user_id),
+            FOREIGN KEY (credit_apply_id) REFERENCES credit_application(credit_apply_id)
+        )
+    """,
+    "repayment_plan": """
+        CREATE TABLE repayment_plan (
+            repayment_id TEXT PRIMARY KEY,
+            loan_apply_id TEXT NOT NULL,
+            installment_no INTEGER NOT NULL,
+            due_date TEXT NOT NULL,
+            principal_due REAL NOT NULL,
+            interest_due REAL NOT NULL,
+            total_due REAL NOT NULL,
+            paid_date TEXT,
+            paid_principal REAL NOT NULL,
+            paid_interest REAL NOT NULL,
+            repayment_status TEXT NOT NULL,
+            overdue_days INTEGER NOT NULL,
+            FOREIGN KEY (loan_apply_id) REFERENCES loan_application(loan_apply_id)
+        )
+    """,
+}
+
 
 
 def money(value: float) -> str:
@@ -22,13 +97,6 @@ def money(value: float) -> str:
 def random_datetime(rng: random.Random, start: datetime, end: datetime) -> datetime:
     seconds = int((end - start).total_seconds())
     return start + timedelta(seconds=rng.randint(0, max(seconds, 0)))
-
-
-def write_csv(path: Path, fieldnames: list[str], rows: list[dict]) -> None:
-    with path.open("w", encoding="utf-8-sig", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(rows)
 
 
 ACTION_CHANNELS = ["app", "h5", "mini_program", "partner_api"]
@@ -277,33 +345,51 @@ def validate(users: list[dict], credits: list[dict], loans: list[dict], repaymen
     return errors
 
 
+def write_database(path: Path, tables: dict[str, list[dict]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch(exist_ok=False)
+    try:
+        with closing(sqlite3.connect(path)) as conn, conn:
+            conn.execute("PRAGMA foreign_keys = ON")
+            for table, ddl in SCHEMA.items():
+                conn.execute(ddl)
+                rows = tables[table]
+                columns = list(rows[0])
+                placeholders = ", ".join("?" for _ in columns)
+                conn.executemany(
+                    f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})",
+                    (tuple(row[column] if row[column] != "" else None for column in columns) for row in rows),
+                )
+            conn.execute("CREATE INDEX idx_credit_user_time ON credit_application(user_id, apply_time)")
+            conn.execute("CREATE INDEX idx_loan_credit_time ON loan_application(credit_apply_id, apply_time)")
+            conn.execute("CREATE INDEX idx_repayment_loan_due ON repayment_plan(loan_apply_id, due_date)")
+    except BaseException:
+        path.unlink()
+        raise
+
+
 def main() -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description="生成模拟借贷 SQLite 数据库")
+    parser.add_argument("--out", type=Path, default=DB_PATH, help="输出数据库路径，须为新文件")
+    args = parser.parse_args()
+    if args.out.exists():
+        parser.error("输出数据库已存在，请通过 --out 指定新的文件路径。")
+
     rng = random.Random(SEED)
     users = generate_users(rng, 5000)
     credits = generate_credit_applications(rng, users, 8000)
     loans = generate_loan_applications(rng, credits)
     repayments = generate_repayment_plans(rng, loans)
-    write_csv(DATA_DIR / "user.csv", list(users[0]), users)
-    write_csv(DATA_DIR / "credit_application.csv", list(credits[0]), credits)
-    write_csv(DATA_DIR / "loan_application.csv", list(loans[0]), loans)
-    write_csv(DATA_DIR / "repayment_plan.csv", list(repayments[0]), repayments)
     errors = validate(users, credits, loans, repayments)
-    print("Generated lending data")
-    print(f"user: {len(users):,}")
-    print(f"credit_application: {len(credits):,}")
-    print(f"loan_application: {len(loans):,}")
-    print(f"repayment_plan: {len(repayments):,}")
     if errors:
-        print("VALIDATION FAILED")
         for error in errors[:20]:
             print(f"- {error}")
-        raise SystemExit(1)
-    print("Validation passed")
-    print("Sample user:", users[0])
-    print("Sample credit_application:", credits[0])
-    print("Sample loan_application:", loans[0] if loans else "none")
-    print("Sample repayment_plan:", repayments[0] if repayments else "none")
+        raise SystemExit("模拟数据校验失败")
+    tables = {"user": users, "credit_application": credits, "loan_application": loans, "repayment_plan": repayments}
+    write_database(args.out, tables)
+    print(f"模拟数据库已生成 {args.out}")
+    for table, rows in tables.items():
+        print(f"{table}: {len(rows):,}")
 
 
 if __name__ == "__main__":
